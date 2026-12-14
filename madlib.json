@@ -1,6 +1,6 @@
 {
   "name": "mad-at-json",
-  "version": "0.7.0",
+  "version": "0.8.0",
   "main": "src/MadlibDotJson.mad",
   "bin": "tools/Installer.mad",
   "importAliases": {
