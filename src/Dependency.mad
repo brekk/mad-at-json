@@ -59,15 +59,16 @@ export _deriveNameIfMissing = (raw) => where(#[raw.name, raw.description]) {
   _ =>
     raw
 }
+/*
 ensureName = (raw) => pipe(
   _deriveNameIfMissing,
   descNameTuple,
   map((#[d, n]) => ({ ...raw, description: Just(d), name: Just(n) })),
   fromMaybe(raw),
 )(raw)
+*/
 // dap up your deps
 export construct = (name, url, description, maybeMinVersion, maybeMaxVersion) => pipe(
-  ensureName,
   Log.env.parseDependency("constructing"),
 )({
   name,
@@ -104,15 +105,9 @@ export descNameTuple = (x) => where(#[x.description, x.name]) {
 }
 dependenciesParser :: J.Parser (Maybe (List Dependency))
 export dependenciesParser = J.maybe(J.field("dependencies", J.list(dependencyParser)))
-export createWithNameAndDescription = (desc, name, url) => pipe(
-  ensureName,
-)({
-  name,
-  url,
-  description: desc,
-  versionRange: Version.AnyVersion,
-  sanitizedUrl: sanitizeUrl(url),
-})
+export createWithNameAndDescription = (desc, name, url) => (
+  { name, url, description: desc, versionRange: Version.AnyVersion, sanitizedUrl: sanitizeUrl(url) }
+)
 export createWithName = createWithNameAndDescription(Nothing)
 export create = createWithName(Nothing)
 toJsonName = (dep, base) => where(dep.name) {
