@@ -17,10 +17,28 @@ hooks = [
     files = "\\.mad$"
   },
   {
-    id="madlib-readme",
+    id ="madlib-readme",
     name="madlib readme",
     entry="pilcrow -i README.md --repo brekk/mad-at-json --auto",
     language="system",
-    files="madlib.json"
-  }
+    files = "README\\.md$|madlib\\.json$",
+    verbose=true,
+    pass_filenames=false
+  },
+{
+    id ="version-check",
+    name="ensure project version",
+    entry="make src/Version.mad",
+    language="system",
+    files = "madlib\\.json$",
+    pass_filenames=false
+  },
+  {
+    id ="madlib-test",
+    name="madlib test",
+    entry="madlib test",
+    language="system",
+    files = "\\.spec\\.mad$",
+    pass_filenames = false
+  },
 ]
