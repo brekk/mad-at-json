@@ -208,6 +208,6 @@ export toJsonPairs = where {
     []
 }
 export hash = pipe(
-  show,
+  showVersion,
   Crypto.md5,
 )

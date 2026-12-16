@@ -142,3 +142,38 @@ test(
     return assertEquals(paths, [])
   },
 )
+import Dict from "Dictionary"
+
+import Study from "Study"
+
+import W from "@model/Why"
+
+
+
+entry = (name, dependencies) => (
+  { name, version: "1.0.0", buildHash: "", versionHash: "", dependencies }
+)
+chainPkgs = Dict.fromList([
+  #["A", entry("a", ["B"])],
+  #["B", entry("b", ["C"])],
+  #["C", entry("c", [])],
+])
+diamondPkgs = Dict.fromList([
+  #["A", entry("a", ["B", "C"])],
+  #["B", entry("b", ["D"])],
+  #["C", entry("c", ["D"])],
+  #["D", entry("d", [])],
+])
+cyclicPkgs = Dict.fromList([#["A", entry("a", ["B"])], #["B", entry("b", ["A"])]])
+Study.report(
+  Study.caseN4(W.findPaths),
+  "findPaths",
+  [
+    #[#["c", chainPkgs, [], ["C"]], [["C"]]],
+    #[#["c", chainPkgs, [], ["A"]], [["A", "B", "C"]]],
+    #[#["nope", chainPkgs, [], ["A"]], []],
+    #[#["c", chainPkgs, [], ["Z"]], []],
+    #[#["d", diamondPkgs, [], ["A"]], [["A", "B", "D"], ["A", "C", "D"]]],
+    #[#["c", cyclicPkgs, [], ["A"]], []],
+  ],
+)

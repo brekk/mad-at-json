@@ -1,11 +1,14 @@
 import ByteArray from "ByteArray"
 import Dict from "Dictionary"
 import { always } from "Function"
+import {} from "Json"
 import { ErrorWithMessage, assertEquals, test } from "Test"
 import { bad, bichain, good } from "Wish"
 
 import { fakeProxy } from "@model/Proxy"
-import { loadWithProxy, parse } from "@model/VersionDotLock"
+// import { VL.loadWithProxy, VL.parse } from "@model/VersionDotLock"
+
+import VL from "@model/VersionDotLock"
 
 
 
@@ -49,7 +52,7 @@ BAD_VERSION_DOT_LOCK = `{
 }`
 DEFAULT_CONFIG = { ...fakeProxy, readFile: always(good(VERSION_DOT_LOCK)) }
 test(
-  "parse - success",
+  "VL.parse - success",
   (_) => {
     expected = {
       buildHash: "754c55d6a844efcf4e706b9fa561eb6e",
@@ -93,7 +96,7 @@ test(
     }
 
     return pipe(
-      parse,
+      VL.parse,
       bichain(always(bad(ErrorWithMessage("Parse should be success"))), assertEquals($, expected)),
     )(VERSION_DOT_LOCK)
   },
@@ -104,7 +107,7 @@ test(
     expected = "version.lock file is malformed"
 
     return pipe(
-      parse,
+      VL.parse,
       bichain(assertEquals($, expected), always(bad(ErrorWithMessage("Parse should be failure")))),
     )(BAD_VERSION_DOT_LOCK)
   },
@@ -154,8 +157,83 @@ test(
     }
 
     return pipe(
-      loadWithProxy(DEFAULT_CONFIG),
+      VL.loadWithProxy(DEFAULT_CONFIG),
       bichain(always(bad(ErrorWithMessage("Parse should be success"))), assertEquals($, expected)),
     )("version.lock")
   },
 )
+import Test from "Test"
+import Wish from "Wish"
+
+import Study from "Study"
+
+
+
+emptyApi = {
+  apiAliases: Dict.empty,
+  apiInstances: [],
+  apiInterfaces: Dict.empty,
+  apiNames: Dict.empty,
+  apiTypes: Dict.empty,
+}
+fullApi = {
+  apiAliases: Dict.insert("A", "a", Dict.empty),
+  apiInstances: ["Show Foo"],
+  apiInterfaces: Dict.insert("Show", Dict.insert("show", "String", Dict.empty), Dict.empty),
+  apiNames: Dict.insert("n", "Integer", Dict.empty),
+  apiTypes: Dict.insert("T", ["A", "B"], Dict.empty),
+}
+emptyLock = { buildHash: "b", versionHash: "v", jsApi: emptyApi, llvmApi: emptyApi }
+fullLock = { buildHash: "b", versionHash: "v", jsApi: fullApi, llvmApi: emptyApi }
+fileProxy = (text) => ({ ...fakeProxy, readFile: (_) => Wish.good(text) })
+failWith = (k) => Wish.mapRej((_) => Test.Error(k))
+failGood = map((_) => {})
+Study.asyncFail(
+  pipe(
+    VL.parse,
+    failGood,
+  ),
+  "parse malformed",
+  [#["{}", "version.lock file is malformed"], #["not json", "version.lock file is malformed"]],
+)
+Study.asyncFail(
+  pipe(
+    VL.loadWithProxy(fakeProxy),
+    failGood,
+  ),
+  "VL.loadWithProxy not found",
+  [#["./version.lock", "version.lock file not found at path './version.lock'"]],
+)
+Study.asyncFail(
+  pipe(
+    VL.loadWithProxy(fileProxy("{}")),
+    failGood,
+  ),
+  "VL.loadWithProxy malformed",
+  [#["./version.lock", "version.lock file at path './version.lock' is malformed"]],
+)
+
+// Both of these tests result in a catastrophic error where `toJson` can't be found
+// We should tell Arnaud about this
+/*
+
+Study.asyncReport(
+  pipe(
+    VL.write,
+    VL.parse,
+    failWith("write/parse fail"),
+  ),
+  "write/parse round trip",
+  [#[emptyLock, emptyLock], #[fullLock, fullLock]],
+)
+
+Study.asyncReport(
+  pipe(
+    VL.loadWithProxy(fileProxy(VL.write(fullLock))),
+    failWith("VL.loadWithProxy"),
+  ),
+  "VL.loadWithProxy",
+  [#["./version.lock", fullLock]],
+)
+
+// */

@@ -3,6 +3,8 @@ import { assertEquals, test } from "Test"
 
 import { initialContext, updateEntry } from "@model/Context"
 import {
+  BuildHashCouldNotBeGenerated,
+  CopyToMadlibModulesFailed,
   InvalidBuildHash,
   InvalidVersionHash,
   MadlibDotJsonCouldNotBeLoaded,
@@ -10,6 +12,7 @@ import {
   OutOfRangeVersion,
   Valid,
   ValidationError,
+  VersionDotLockMissing,
   combine,
   validate,
 } from "@model/Validate"
@@ -305,4 +308,225 @@ test(
     )
     return assertEquals(actual, expected)
   },
+)
+import Study from "study"
+
+import V from "@model/Validate"
+
+
+
+Study.report(
+  V.errorMessage,
+  "errorMessage",
+  [#[CopyToMadlibModulesFailed("copy"), "copy"], #[MadlibDotJsonCouldNotBeLoaded("load"), "load"]],
+)
+Study.report(
+  V.warningMessage,
+  "warningMessage",
+  [
+    #[OutOfRangeVersion, "Package version does not match constraints"],
+    #[InvalidVersionHash, "Package version hash is corrupted"],
+    #[InvalidBuildHash, "Build hash is corrupted"],
+    #[VersionDotLockMissing, "version.lock file missing"],
+    #[BuildHashCouldNotBeGenerated, "Build hash could not be generated"],
+  ],
+)
+Study.report(
+  V.hasFailed,
+  "hasFailed",
+  [
+    #[Valid(1), false],
+    #[NotValid([OutOfRangeVersion], 1), false],
+    #[ValidationError([], CopyToMadlibModulesFailed("x"), Nothing), true],
+    #[ValidationError([], CopyToMadlibModulesFailed("x"), Just(1)), true],
+  ],
+)
+Study.report(
+  V.getWarnings,
+  "getWarnings",
+  [
+    #[Valid(1), []],
+    #[NotValid([OutOfRangeVersion], 1), [OutOfRangeVersion]],
+    #[
+      ValidationError([InvalidBuildHash], CopyToMadlibModulesFailed("x"), Nothing),
+      [InvalidBuildHash],
+    ],
+  ],
+)
+Study.report(
+  Study.caseN2(V.addWarning),
+  "addWarning",
+  [
+    #[#[OutOfRangeVersion, Valid(1)], NotValid([OutOfRangeVersion], 1)],
+    #[
+      #[OutOfRangeVersion, NotValid([InvalidBuildHash], 1)],
+      NotValid([OutOfRangeVersion, InvalidBuildHash], 1),
+    ],
+    #[
+      #[
+        OutOfRangeVersion,
+        ValidationError([InvalidBuildHash], CopyToMadlibModulesFailed("x"), Just(1)),
+      ],
+      ValidationError(
+        [OutOfRangeVersion, InvalidBuildHash],
+        CopyToMadlibModulesFailed("x"),
+        Just(1),
+      ),
+    ],
+  ],
+)
+Study.report(
+  Study.caseN2(V.mapError),
+  "mapError",
+  [
+    #[
+      #[
+        (e) => MadlibDotJsonCouldNotBeLoaded(V.errorMessage(e)),
+        ValidationError([], CopyToMadlibModulesFailed("x"), Nothing),
+      ],
+      ValidationError([], MadlibDotJsonCouldNotBeLoaded("x"), Nothing),
+    ],
+    #[#[(e) => MadlibDotJsonCouldNotBeLoaded("y"), Valid(1)], Valid(1)],
+    #[
+      #[(e) => MadlibDotJsonCouldNotBeLoaded("y"), NotValid([OutOfRangeVersion], 1)],
+      NotValid([OutOfRangeVersion], 1),
+    ],
+  ],
+)
+Study.report(
+  Study.caseN2(V.combine),
+  "combine",
+  [
+    #[#[Valid(1), Valid(2)], Valid(2)],
+    #[#[Valid(1), NotValid([InvalidBuildHash], 2)], NotValid([InvalidBuildHash], 2)],
+    #[#[NotValid([InvalidBuildHash], 1), Valid(2)], NotValid([InvalidBuildHash], 2)],
+    #[
+      #[NotValid([InvalidBuildHash], 1), NotValid([InvalidVersionHash], 2)],
+      NotValid([InvalidBuildHash, InvalidVersionHash], 2),
+    ],
+    #[
+      #[
+        NotValid([InvalidBuildHash], 1),
+        ValidationError([InvalidVersionHash], CopyToMadlibModulesFailed("x"), Nothing),
+      ],
+      ValidationError(
+        [InvalidBuildHash, InvalidVersionHash],
+        CopyToMadlibModulesFailed("x"),
+        Nothing,
+      ),
+    ],
+    #[
+      #[ValidationError([], CopyToMadlibModulesFailed("x"), Just(1)), Valid(2)],
+      ValidationError([], CopyToMadlibModulesFailed("x"), Just(2)),
+    ],
+    #[
+      #[ValidationError([], CopyToMadlibModulesFailed("x"), Nothing), Valid(2)],
+      ValidationError([], CopyToMadlibModulesFailed("x"), Nothing),
+    ],
+    #[
+      #[
+        ValidationError([InvalidBuildHash], CopyToMadlibModulesFailed("x"), Just(1)),
+        NotValid([InvalidVersionHash], 2),
+      ],
+      ValidationError(
+        [InvalidBuildHash, InvalidVersionHash],
+        CopyToMadlibModulesFailed("x"),
+        Just(2),
+      ),
+    ],
+    #[
+      #[
+        ValidationError([InvalidBuildHash], CopyToMadlibModulesFailed("a"), Nothing),
+        ValidationError([InvalidVersionHash], MadlibDotJsonCouldNotBeLoaded("b"), Just(2)),
+      ],
+      ValidationError(
+        [InvalidBuildHash, InvalidVersionHash],
+        MadlibDotJsonCouldNotBeLoaded("b"),
+        Just(2),
+      ),
+    ],
+  ],
+)
+Study.report(
+  Study.caseN2(V.failWithRecoverable),
+  "failWithRecoverable",
+  [
+    #[
+      #[CopyToMadlibModulesFailed("x"), Valid(1)],
+      ValidationError([], CopyToMadlibModulesFailed("x"), Just(1)),
+    ],
+    #[
+      #[CopyToMadlibModulesFailed("x"), NotValid([InvalidBuildHash], 1)],
+      ValidationError([InvalidBuildHash], CopyToMadlibModulesFailed("x"), Just(1)),
+    ],
+    #[
+      #[
+        CopyToMadlibModulesFailed("new"),
+        ValidationError([], MadlibDotJsonCouldNotBeLoaded("old"), Nothing),
+      ],
+      ValidationError([], MadlibDotJsonCouldNotBeLoaded("old"), Nothing),
+    ],
+  ],
+)
+Study.report(
+  V.unsafeGetValidationValue,
+  "unsafeGetValidationValue",
+  [
+    #[Valid(1), 1],
+    #[NotValid([InvalidBuildHash], 2), 2],
+    #[ValidationError([], CopyToMadlibModulesFailed("x"), Just(3)), 3],
+  ],
+)
+Study.report(
+  map((x) => x + 1),
+  "Functor Validate",
+  [
+    #[Valid(1), Valid(2)],
+    #[NotValid([InvalidBuildHash], 1), NotValid([InvalidBuildHash], 2)],
+    #[
+      ValidationError([], CopyToMadlibModulesFailed("x"), Just(1)),
+      ValidationError([], CopyToMadlibModulesFailed("x"), Just(2)),
+    ],
+    #[
+      ValidationError([], CopyToMadlibModulesFailed("x"), Nothing),
+      ValidationError([], CopyToMadlibModulesFailed("x"), Nothing),
+    ],
+  ],
+)
+Study.report(
+  chain((x) => Valid(x + 1)),
+  "Monad Validate",
+  [
+    #[Valid(1), Valid(2)],
+    #[NotValid([InvalidBuildHash], 1), NotValid([InvalidBuildHash], 2)],
+    #[
+      ValidationError([], CopyToMadlibModulesFailed("x"), Just(1)),
+      ValidationError([], CopyToMadlibModulesFailed("x"), Just(2)),
+    ],
+    #[
+      ValidationError([], CopyToMadlibModulesFailed("x"), Nothing),
+      ValidationError([], CopyToMadlibModulesFailed("x"), Nothing),
+    ],
+  ],
+)
+Study.report(
+  Study.caseN2(V.fail),
+  "fail",
+  [
+    #[
+      #[CopyToMadlibModulesFailed("x"), Valid(1)],
+      ValidationError([], CopyToMadlibModulesFailed("x"), Nothing),
+    ],
+    #[
+      #[CopyToMadlibModulesFailed("x"), NotValid([InvalidBuildHash], 1)],
+      ValidationError([InvalidBuildHash], CopyToMadlibModulesFailed("x"), Nothing),
+    ],
+    #[
+      #[
+        CopyToMadlibModulesFailed("new"),
+        ValidationError([InvalidBuildHash], MadlibDotJsonCouldNotBeLoaded("old"), Just(1)),
+      ],
+      ValidationError([InvalidBuildHash], CopyToMadlibModulesFailed("new"), Nothing),
+    ],
+  ],
 )

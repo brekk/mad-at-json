@@ -205,3 +205,41 @@ test(
     )(applyUpgrades(proxy, [UPGRADE_CANDIDATE, candidate2]))
   },
 )
+import Study from "Study"
+
+import U from "@model/Upgrade"
+
+
+
+Study.report(
+  U.parseGitHubTagUrl,
+  "parseGitHubTagUrl",
+  [
+    #[
+      "https://github.com/brekk/study/archive/refs/tags/v0.0.7.zip",
+      Just({ owner: "brekk", repo: "study", currentTag: "v0.0.7" }),
+    ],
+    #[
+      "https://github.com/brekk/party-bus/archive/refs/tags/v0.3.1.zip",
+      Just({ owner: "brekk", repo: "party-bus", currentTag: "v0.3.1" }),
+    ],
+    #["http://github.com/brekk/study/archive/refs/tags/v0.0.7.zip", Nothing],
+    #["https://website.biz/whatever/nice/tags/v0.3.1.zip", Nothing],
+    #["https://github.com/brekk/study", Nothing],
+    #["", Nothing],
+  ],
+)
+Study.report(
+  Study.caseN2(U.buildNewUrl),
+  "buildNewUrl",
+  [
+    #[
+      #[{ owner: "brekk", repo: "study", currentTag: "v0.0.7" }, "v0.0.8"],
+      "https://github.com/brekk/study/archive/refs/tags/v0.0.8.zip",
+    ],
+    #[
+      #[{ owner: "brekk", repo: "party-bus", currentTag: "v0.3.1" }, "v1.0.0"],
+      "https://github.com/brekk/party-bus/archive/refs/tags/v1.0.0.zip",
+    ],
+  ],
+)

@@ -83,3 +83,127 @@ Study.report(
     #[AnyVersion, []],
   ],
 )
+v = VV.Version
+Study.report(
+  Study.caseN2(VV.bump),
+  "bump",
+  [
+    #[#[VV.Major, v(1, 2, 3)], v(2, 0, 0)],
+    #[#[VV.Minor, v(1, 2, 3)], v(1, 3, 0)],
+    #[#[VV.Patch, v(1, 2, 3)], v(1, 2, 4)],
+  ],
+)
+Study.report(VV.bumpMajor, "bumpMajor", [#[v(1, 2, 3), v(2, 0, 0)]])
+Study.report(VV.bumpMinor, "bumpMinor", [#[v(1, 2, 3), v(1, 3, 0)]])
+Study.report(VV.bumpPatch, "bumpPatch", [#[v(1, 2, 3), v(1, 2, 4)]])
+Study.report(
+  VV.showVersion,
+  "showVersion",
+  [#[v(1, 2, 3), "1.2.3"], #[v(0, 0, 0), "0.0.0"], #[v(10, 20, 30), "10.20.30"]],
+)
+Study.report(
+  VV.parse,
+  "parse",
+  [
+    #["1.2.3", Just(v(1, 2, 3))],
+    #["0.0.0", Just(v(0, 0, 0))],
+    #["1.2", Nothing],
+    #["1.2.3.4", Nothing],
+    #["1.2.x", Nothing],
+    #["a.b.c", Nothing],
+    #["", Nothing],
+  ],
+)
+Study.report(
+  pipe(
+    VV.showVersion,
+    VV.parse,
+  ),
+  "showVersion/parse round trip",
+  [#[v(1, 2, 3), Just(v(1, 2, 3))], #[v(0, 0, 0), Just(v(0, 0, 0))]],
+)
+Study.report(
+  Study.caseN2(VV.createRange),
+  "createRange",
+  [
+    #[#[Just(v(1, 0, 0)), Just(v(2, 0, 0))], VV.VersionRange(v(1, 0, 0), v(2, 0, 0))],
+    #[#[Just(v(1, 0, 0)), Nothing], VV.FromVersion(v(1, 0, 0))],
+    #[#[Nothing, Just(v(2, 0, 0))], VV.UntilVersion(v(2, 0, 0))],
+    #[#[Nothing, Nothing], VV.AnyVersion],
+  ],
+)
+Study.report(
+  Study.caseN2(VV.isInRange),
+  "isInRange",
+  [
+    #[#[v(1, 5, 0), VV.FromVersion(v(1, 0, 0))], true],
+    #[#[v(1, 0, 0), VV.FromVersion(v(1, 0, 0))], true],
+    #[#[v(0, 9, 9), VV.FromVersion(v(1, 0, 0))], false],
+    #[#[v(1, 5, 0), VV.UntilVersion(v(2, 0, 0))], true],
+    #[#[v(2, 0, 0), VV.UntilVersion(v(2, 0, 0))], true],
+    #[#[v(2, 0, 1), VV.UntilVersion(v(2, 0, 0))], false],
+    #[#[v(1, 5, 0), VV.VersionRange(v(1, 0, 0), v(2, 0, 0))], true],
+    #[#[v(1, 0, 0), VV.VersionRange(v(1, 0, 0), v(2, 0, 0))], true],
+    #[#[v(2, 0, 0), VV.VersionRange(v(1, 0, 0), v(2, 0, 0))], true],
+    #[#[v(0, 9, 9), VV.VersionRange(v(1, 0, 0), v(2, 0, 0))], false],
+    #[#[v(2, 0, 1), VV.VersionRange(v(1, 0, 0), v(2, 0, 0))], false],
+    #[#[v(0, 0, 1), VV.AnyVersion], true],
+  ],
+)
+Study.report(
+  Study.caseN2(VV.max),
+  "max",
+  [
+    #[#[v(1, 0, 0), v(2, 0, 0)], v(2, 0, 0)],
+    #[#[v(2, 0, 0), v(1, 0, 0)], v(2, 0, 0)],
+    #[#[v(1, 2, 3), v(1, 2, 3)], v(1, 2, 3)],
+  ],
+)
+Study.report(
+  Study.caseN2(VV.min),
+  "min",
+  [
+    #[#[v(1, 0, 0), v(2, 0, 0)], v(1, 0, 0)],
+    #[#[v(2, 0, 0), v(1, 0, 0)], v(1, 0, 0)],
+    #[#[v(1, 2, 3), v(1, 2, 3)], v(1, 2, 3)],
+  ],
+)
+Study.report(
+  Study.caseN2(VV.intersectRanges),
+  "intersectRanges",
+  [
+    #[#[VV.FromVersion(v(1, 0, 0)), VV.FromVersion(v(2, 0, 0))], VV.FromVersion(v(2, 0, 0))],
+    #[
+      #[VV.FromVersion(v(1, 0, 0)), VV.UntilVersion(v(3, 0, 0))],
+      VV.VersionRange(v(1, 0, 0), v(3, 0, 0)),
+    ],
+    #[
+      #[VV.FromVersion(v(1, 0, 0)), VV.VersionRange(v(2, 0, 0), v(4, 0, 0))],
+      VV.VersionRange(v(2, 0, 0), v(4, 0, 0)),
+    ],
+    #[
+      #[VV.UntilVersion(v(3, 0, 0)), VV.FromVersion(v(1, 0, 0))],
+      VV.VersionRange(v(1, 0, 0), v(3, 0, 0)),
+    ],
+    #[#[VV.UntilVersion(v(3, 0, 0)), VV.UntilVersion(v(2, 0, 0))], VV.UntilVersion(v(2, 0, 0))],
+    #[
+      #[VV.UntilVersion(v(3, 0, 0)), VV.VersionRange(v(1, 0, 0), v(4, 0, 0))],
+      VV.VersionRange(v(1, 0, 0), v(3, 0, 0)),
+    ],
+    #[
+      #[VV.VersionRange(v(1, 0, 0), v(4, 0, 0)), VV.FromVersion(v(2, 0, 0))],
+      VV.VersionRange(v(2, 0, 0), v(4, 0, 0)),
+    ],
+    #[
+      #[VV.VersionRange(v(1, 0, 0), v(4, 0, 0)), VV.UntilVersion(v(3, 0, 0))],
+      VV.VersionRange(v(1, 0, 0), v(3, 0, 0)),
+    ],
+    #[
+      #[VV.VersionRange(v(1, 0, 0), v(4, 0, 0)), VV.VersionRange(v(2, 0, 0), v(5, 0, 0))],
+      VV.VersionRange(v(2, 0, 0), v(4, 0, 0)),
+    ],
+    #[#[VV.AnyVersion, VV.FromVersion(v(1, 0, 0))], VV.FromVersion(v(1, 0, 0))],
+    #[#[VV.FromVersion(v(1, 0, 0)), VV.AnyVersion], VV.FromVersion(v(1, 0, 0))],
+    #[#[VV.AnyVersion, VV.AnyVersion], VV.AnyVersion],
+  ],
+)
