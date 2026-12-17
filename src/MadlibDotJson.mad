@@ -3,7 +3,7 @@ import type { Value } from "Json/Value"
 import type { Maybe } from "Maybe"
 import type { Wish } from "Wish"
 
-import type { Proxy } from "@model/Connector"
+import type { Connector } from "@model/Connector"
 import type { Dependency } from "@model/Dependency"
 
 import { Left, Right } from "Either"
@@ -134,7 +134,7 @@ export parse = pipe(
       of(a)
   },
 )
-loadWithProxy :: Proxy -> String -> Wish String MadlibDotJson
+loadWithProxy :: Connector -> String -> Wish String MadlibDotJson
 export loadWithProxy = (proxy, path) => pipe(
   proxy.readFile,
   mapRej(always(`madlib.json file not found at path '${path}'`)),
@@ -178,7 +178,7 @@ export _insertDependency = (dep, madjson) => pipe(
       )
 
     _ =>
-      madjson
+      ({ ...madjson, dependencies: Just([dep]) })
   },
 )(madjson)
 export ensureDependency = (dep, madjson) => Fn.unless(

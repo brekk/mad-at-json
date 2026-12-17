@@ -2,7 +2,7 @@ import type { Value } from "Json/Value"
 
 import type { Wish } from "Wish"
 
-import type { Proxy } from "@model/Connector"
+import type { Connector } from "@model/Connector"
 
 import Dictionary from "Dictionary"
 import { Left, Right } from "Either"
@@ -115,7 +115,7 @@ serialize = (lock) => pipe(
 )(lock)
 // ---- File I/O ---------------------------------------------------------------
 
-load :: Proxy -> String -> Wish String MadlibLock
+load :: Connector -> String -> Wish String MadlibLock
 export load = (proxy, path) => pipe(
   proxy.readFile,
   mapRej(always(`Lock file not found at '${path}'`)),
@@ -132,7 +132,7 @@ export load = (proxy, path) => pipe(
     ),
   ),
 )(path)
-write :: Proxy -> String -> MadlibLock -> Wish IO.Error {}
+write :: Connector -> String -> MadlibLock -> Wish IO.Error {}
 export write = (proxy, path, lock) => proxy.writeFile(path, serialize(lock))
 // After conflict resolution some URLs are pruned from the packages dict.
 // Rewrite every remaining entry's `dependencies` so that pruned URLs are

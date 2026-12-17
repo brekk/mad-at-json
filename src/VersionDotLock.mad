@@ -1,6 +1,6 @@
 import type { Wish } from "Wish"
 
-import type { Proxy } from "@model/Connector"
+import type { Connector } from "@model/Connector"
 
 import { Left, Right } from "Either"
 import { always } from "Function"
@@ -83,7 +83,7 @@ export parse = pipe(
       of(a)
   },
 )
-loadWithProxy :: Proxy -> String -> Wish String VersionDotLock
+loadWithProxy :: Connector -> String -> Wish String VersionDotLock
 export loadWithProxy = (config, path) => pipe(
   config.readFile,
   bichain(

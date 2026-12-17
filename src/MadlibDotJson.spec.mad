@@ -223,7 +223,7 @@ Study.report(
 Study.report(
   Study.caseN2(M._insertDependency),
   "_insertDependency",
-  [#[#[depB, withDeps([depA])], withDeps([depA, depB])], #[#[depB, base], base]],
+  [#[#[depB, withDeps([depA])], withDeps([depA, depB])], #[#[depB, base], withDeps([depB])]],
 )
 Study.report(
   Study.caseN2(M.ensureDependency),

@@ -1,7 +1,7 @@
 import type { Maybe } from "Maybe"
 import type { Wish } from "Wish"
 
-import type { Proxy } from "@model/Connector"
+import type { Connector } from "@model/Connector"
 
 import ByteArray from "ByteArray"
 import Dictionary from "Dictionary"
@@ -21,6 +21,7 @@ import Color from "@model/Color"
 import Constants from "@model/Constants"
 import MadlibDotJson from "@model/MadlibDotJson"
 import MadlibLock from "@model/MadlibLock"
+import Output from "@model/Output"
 
 
 
@@ -32,7 +33,9 @@ export alias UpgradeCandidate = {
   newUrl :: String,
   packageName :: String,
 }
-// ---- URL helpers ------------------------------------------------------------
+export alias PickerState = { cursor :: Integer, selected :: List Boolean }
+export type PickerStep = Continue(PickerState) | Confirmed(List Boolean) | Cancelled | Ignored
+// ---- Pure: URLs and candidates ----------------------------------------------
 
 parseGitHubTagUrl :: String -> Maybe GitHubInfo
 export parseGitHubTagUrl = (url) => where(String.split("/", url)) {
@@ -46,198 +49,268 @@ buildNewUrl :: GitHubInfo -> String -> String
 export buildNewUrl = (info, tag) => `https://github.com/${info.owner}/${
   info.repo
 }/archive/refs/tags/${tag}.zip`
+releaseUrl :: GitHubInfo -> String
+export releaseUrl = (info) => `https://api.github.com/repos/${info.owner}/${
+  info.repo
+}/releases/latest`
+parseLatestTag :: GitHubInfo -> String -> Maybe String
+export parseLatestTag = (info, body) => where(J.parse(J.field("tag_name", J.string), body)) {
+  Right(tag) =>
+    tag == info.currentTag ? Nothing : Just(tag)
+
+  Left(_) =>
+    Nothing
+}
+makeCandidate :: String -> MadlibLock.LockEntry -> GitHubInfo -> String -> UpgradeCandidate
+export makeCandidate = (url, entry, info, tag) => (
+  {
+    packageName: entry.name,
+    currentVersion: entry.version,
+    currentUrl: url,
+    newUrl: buildNewUrl(info, tag),
+    latestTag: tag,
+  }
+)
+rootUrls :: MadlibDotJson.MadlibDotJson -> List String
+export rootUrls = (mdj) => pipe(
+  fromMaybe([]),
+  map(.url),
+)(mdj.dependencies)
+onlyRoots :: MadlibDotJson.MadlibDotJson -> List UpgradeCandidate -> List UpgradeCandidate
+export onlyRoots = (mdj, candidates) => {
+  urls = rootUrls(mdj)
+  return List.filter(
+    pipe(
+      .currentUrl,
+      List.includes($, urls),
+    ),
+    candidates,
+  )
+}
+upgradeDependency = (selected, dep) => where(List.find((c) => c.currentUrl == dep.url, selected)) {
+  Just(cand) =>
+    { ...dep, url: cand.newUrl }
+
+  Nothing =>
+    dep
+}
+upgradeJson :: List UpgradeCandidate -> MadlibDotJson.MadlibDotJson -> MadlibDotJson.MadlibDotJson
+export upgradeJson = (selected, mdj) => (
+  { ...mdj, dependencies: map(map(upgradeDependency(selected)), mdj.dependencies) }
+)
+dropSelected :: List UpgradeCandidate -> MadlibLock.MadlibLock -> MadlibLock.MadlibLock
+export dropSelected = (selected, lock) => (
+  {
+    ...lock,
+    packages: List.reduce(
+      (dict, cand) => Dictionary.remove(cand.currentUrl, dict),
+      lock.packages,
+      selected,
+    ),
+  }
+)
+// ---- Pure: text -------------------------------------------------------------
+
+candidateLabel :: UpgradeCandidate -> String
+export candidateLabel = (cand) => `${Color.bold(cand.packageName)}  ${
+  Color.yellow(cand.currentVersion)
+} → ${Color.green(cand.latestTag)}`
+candidateLine :: Integer -> Boolean -> Integer -> UpgradeCandidate -> String
+export candidateLine = (cursor, isSelected, idx, cand) => {
+  arrow = idx == cursor ? Color.bold(" > ") : "   "
+  check = isSelected ? Color.green("[x]") : "[ ]"
+  return `${check}${arrow}${candidateLabel(cand)}`
+}
+menuLines :: Integer -> List Boolean -> List UpgradeCandidate -> List String
+export menuLines = (cursor, selected, candidates) => [
+    Color.bold("Select upgrades: ") ++ "↑↓ move  space toggle  enter confirm  q quit",
+    "",
+  ]
+    ++ List.mapWithIndex(
+      (pair, idx) => where(pair) {
+        #[cand, isSelected] =>
+          candidateLine(cursor, isSelected, idx, cand)
+      },
+      List.zip(candidates, selected),
+    )
+cleared :: String -> String
+cleared = (line) => {
+  Terminal.clearLine({})
+  return line
+}
+menuFrame :: Integer -> List String -> String
+export menuFrame = (renderedLines, lines) => {
+  rewind = renderedLines > 0 ? Terminal.moveCursorUp(renderedLines) : ""
+  return rewind ++ String.join("\n", map(cleared, lines)) ++ "\n"
+}
+selectAllLines :: List UpgradeCandidate -> List String
+export selectAllLines = (candidates) => [""]
+    ++ map((cand) => `  ${candidateLabel(cand)}`, candidates)
+    ++ [""]
+checkingLines :: List String
+export checkingLines = ["", "Checking for updates..."]
+noLockLines :: List String
+export noLockLines = [Color.yellow("madlib.lock not found — run madlib install first")]
+upToDateLines :: List String
+export upToDateLines = [Color.green("All packages are up to date."), ""]
+noSelectionLines :: List String
+export noSelectionLines = ["No upgrades selected."]
+applyingLines :: List String
+export applyingLines = [Color.bold("Applying upgrades...")]
+appliedLines :: Integer -> List String
+export appliedLines = (count) => [
+  Color.green(`Applied ${show(count)} upgrade(s). Run madlib install to fetch the new packages.`),
+  // ---- Pure: picker state -----------------------------------------------------
+  "",
+]
+initialPicker :: Integer -> PickerState
+export initialPicker = (count) => ({ cursor: 0, selected: List.repeat(true, count) })
+moveUp :: PickerState -> PickerState
+moveUp = (state) => (
+  { ...state, cursor: state.cursor > 0 ? state.cursor - 1 : List.length(state.selected) - 1 }
+)
+moveDown :: PickerState -> PickerState
+moveDown = (state) => (
+  { ...state, cursor: state.cursor < List.length(state.selected) - 1 ? state.cursor + 1 : 0 }
+)
+toggle :: PickerState -> PickerState
+toggle = (state) => (
+  { ...state, selected: List.mapWithIndex((v, i) => i == state.cursor ? !v : v, state.selected) }
+)
+step :: String -> PickerState -> PickerStep
+export step = (key, state) => where(key) {
+  "\x1b[A" =>
+    Continue(moveUp(state))
+
+  "\x1b[B" =>
+    Continue(moveDown(state))
+
+  " " =>
+    Continue(toggle(state))
+
+  "\r" =>
+    Confirmed(state.selected)
+
+  "q" =>
+    Cancelled
+
+  "\x03" =>
+    Cancelled
+
+  _ =>
+    Ignored
+}
+pickSelected :: List Boolean -> List UpgradeCandidate -> List UpgradeCandidate
+export pickSelected = (selected, candidates) => List.mapMaybe(
+  (pair) => where(pair) {
+    #[cand, true] =>
+      Just(cand)
+
+    _ =>
+      Nothing
+  },
+  List.zip(candidates, selected),
+)
 // ---- GitHub API -------------------------------------------------------------
 
-checkLatestRelease :: Proxy -> GitHubInfo -> Wish {} (Maybe String)
-checkLatestRelease = (proxy, info) => pipe(
-  proxy.getBytes,
+checkLatestRelease :: Connector -> GitHubInfo -> Wish {} (Maybe String)
+checkLatestRelease = (connector, info) => pipe(
+  connector.getBytes,
   map(
-    (response) => pipe(
+    pipe(
       .body,
       ByteArray.toString,
-      J.parse(J.field("tag_name", J.string)),
-      where {
-        Right(tag) =>
-          tag == info.currentTag ? Nothing : Just(tag)
-
-        Left(_) =>
-          Nothing
-      },
-    )(response),
+      parseLatestTag(info),
+    ),
   ),
   discardError(always(Nothing)),
-)(`https://api.github.com/repos/${info.owner}/${info.repo}/releases/latest`)
-// ---- Candidate building -----------------------------------------------------
-
-buildCandidate :: Proxy -> String -> MadlibLock.LockEntry -> Wish {} (Maybe UpgradeCandidate)
-buildCandidate = (proxy, url, entry) => where(parseGitHubTagUrl(url)) {
+)(releaseUrl(info))
+buildCandidate :: Connector -> String -> MadlibLock.LockEntry -> Wish {} (Maybe UpgradeCandidate)
+buildCandidate = (connector, url, entry) => where(parseGitHubTagUrl(url)) {
   Nothing =>
     of(Nothing)
 
   Just(info) =>
-    map(
-      (maybeTag) => where(maybeTag) {
-        Nothing =>
-          Nothing
-
-        Just(tag) =>
-          Just({
-            packageName: entry.name,
-            currentVersion: entry.version,
-            currentUrl: url,
-            newUrl: buildNewUrl(info, tag),
-            latestTag: tag,
-          })
-      },
-      checkLatestRelease(proxy, info),
-    )
+    map(map(makeCandidate(url, entry, info)), checkLatestRelease(connector, info))
 }
-buildCandidates :: Proxy -> MadlibLock.MadlibLock -> Wish {} (List UpgradeCandidate)
-buildCandidates = (proxy, lock) => pipe(
+buildCandidates :: Connector -> MadlibLock.MadlibLock -> Wish {} (List UpgradeCandidate)
+buildCandidates = (connector, lock) => pipe(
   Dictionary.toList,
-  map((pair) => where(pair) { #[url, entry] => buildCandidate(proxy, url, entry) }),
+  map((pair) => where(pair) { #[url, entry] => buildCandidate(connector, url, entry) }),
   parallelN(8),
   map(List.mapMaybe(identity)),
 )(lock.packages)
-filterRootCandidates :: Proxy -> List UpgradeCandidate -> Wish {} (List UpgradeCandidate)
-filterRootCandidates = (proxy, candidates) => pipe(
-  MadlibDotJson.loadWithProxy(proxy),
-  map(
-    (mdj) => {
-      rootUrls = pipe(
-        fromMaybe([]),
-        map(.url),
-      )(mdj.dependencies)
-      return List.filter((candidate) => List.includes(candidate.currentUrl, rootUrls), candidates)
-    },
-  ),
+filterRootCandidates :: Connector -> List UpgradeCandidate -> Wish {} (List UpgradeCandidate)
+filterRootCandidates = (connector, candidates) => pipe(
+  MadlibDotJson.loadWithProxy(connector),
+  map(onlyRoots($, candidates)),
   discardError(always(candidates)),
 )("madlib.json")
-// ---- Rendering helpers ------------------------------------------------------
+// ---- Edge: interactive picker (TTY) -----------------------------------------
 
-renderCandidateLine :: Integer -> Boolean -> Integer -> UpgradeCandidate -> {}
-renderCandidateLine = (cursorPos, isSelected, idx, cand) => {
-  arrow = idx == cursorPos ? Color.bold(" > ") : "   "
-  check = isSelected ? Color.green("[x]") : "[ ]"
-  IO.put(Terminal.clearLine({}))
-  IO.putLine(
-    `${check}${arrow}${Color.bold(cand.packageName)}  ${Color.yellow(cand.currentVersion)} → ${
-      Color.green(cand.latestTag)
-    }`,
-  )
-}
-// ---- Interactive picker (TTY) -----------------------------------------------
-
-interactivePicker :: List UpgradeCandidate -> Wish {} (List UpgradeCandidate)
-interactivePicker = (candidates) => Wish(
+interactivePicker :: Connector -> List UpgradeCandidate -> Wish {} (List UpgradeCandidate)
+interactivePicker = (connector, candidates) => Wish(
   (reject, resolve) => {
-    count = List.length(candidates)
-    cursor = 0
-    selected :: List Boolean
-    selected = List.repeat(true, count)
+    state = initialPicker(List.length(candidates))
     renderedLines = 0
     handlerCell :: List Terminal.HandlerId
     handlerCell = []
 
     renderMenu = () => {
-      if (renderedLines > 0) {
-        IO.put(Terminal.moveCursorUp(renderedLines))
-      } else do {
-        // the formatter is insane
-        return {}
-      }
-      IO.put(Terminal.clearLine({}))
-      IO.putLine(Color.bold("Select upgrades: ") ++ "↑↓ move  space toggle  enter confirm  q quit")
-      IO.put(Terminal.clearLine({}))
-      IO.putLine("")
-      indices = List.range(0, count)
-      List.forEach(
-        (triple) => where(triple) {
-          #[#[cand, isSelected], idx] =>
-            renderCandidateLine(cursor, isSelected, idx, cand)
-        },
-        List.zip(List.zip(candidates, selected), indices),
-      )
-      renderedLines := 2 + count
+      lines = menuLines(state.cursor, state.selected, candidates)
+      connector.put(menuFrame(renderedLines, lines))
+      renderedLines := List.length(lines)
     }
 
     clearHandler = () => {
-      List.forEach(Terminal.clearKeyPressedHandler, handlerCell)
+      List.forEach(connector.clearKeyPressedHandler, handlerCell)
       handlerCell := []
     }
 
     cleanup = () => {
-      Terminal.disableTTYRawMode({})
-      IO.put(Terminal.showCursor({}))
+      connector.disableTTYRawMode({})
+      connector.put(Terminal.showCursor({}))
     }
 
-    confirmSelection = () => {
+    leave = () => {
       clearHandler({})
       cleanup({})
-      IO.putLine("")
-      selectedCandidates = List.mapMaybe(
-        (pair) => where(pair) {
-          #[cand, true] =>
-            Just(cand)
-
-          _ =>
-            Nothing
-        },
-        List.zip(candidates, selected),
-      )
-      resolve(selectedCandidates)
+      connector.putLine("")
     }
 
-    cancelSelection = () => {
-      clearHandler({})
-      cleanup({})
-      IO.putLine("")
+    advance = (next) => {
+      state := next
+      renderMenu({})
+    }
+
+    confirm = (selected) => {
+      leave({})
+      resolve(pickSelected(selected, candidates))
+    }
+
+    cancel = () => {
+      leave({})
       reject({})
     }
 
-    doMoveUp = () => {
-      cursor := cursor > 0 ? cursor - 1 : count - 1
-      renderMenu({})
-    }
+    handleKey = (key) => where(step(key, state)) {
+      Continue(next) =>
+        advance(next)
 
-    doMoveDown = () => {
-      cursor := cursor < count - 1 ? cursor + 1 : 0
-      renderMenu({})
-    }
+      Confirmed(selected) =>
+        confirm(selected)
 
-    doToggle = () => {
-      selected := List.mapWithIndex((v, i) => i == cursor ? !v : v, selected)
-      renderMenu({})
-    }
+      Cancelled =>
+        cancel({})
 
-    handleKey = (key) => where(key) {
-      "\x1b[A" =>
-        doMoveUp({})
-
-      "\x1b[B" =>
-        doMoveDown({})
-
-      " " =>
-        doToggle({})
-
-      "\r" =>
-        confirmSelection({})
-
-      "q" =>
-        cancelSelection({})
-
-      "\x03" =>
-        cancelSelection({})
-
-      _ =>
+      Ignored =>
         {}
     }
 
-    Terminal.enableTTYRawMode({})
-    IO.put(Terminal.hideCursor({}))
+    connector.enableTTYRawMode({})
+    connector.put(Terminal.hideCursor({}))
     renderMenu({})
-    hid = Terminal.onKeyPressed(handleKey)
-    handlerCell := [hid]
+    handlerCell := [connector.onKeyPressed(handleKey)]
 
     return () => {
       clearHandler({})
@@ -247,142 +320,77 @@ interactivePicker = (candidates) => Wish(
 )
 // ---- Non-TTY fallback: auto-select all --------------------------------------
 
-selectAll :: List UpgradeCandidate -> Wish {} (List UpgradeCandidate)
-selectAll = (candidates) => {
-  IO.putLine("")
-  List.forEach(
-    (cand) => IO.putLine(
-      `  ${Color.bold(cand.packageName)}  ${Color.yellow(cand.currentVersion)} → ${
-        Color.green(cand.latestTag)
-      }`,
-    ),
-    candidates,
-  )
-  IO.putLine("")
-  return of(candidates)
-}
+selectAll :: Connector -> List UpgradeCandidate -> Wish {} (List UpgradeCandidate)
+selectAll = (connector, candidates) => map(
+  always(candidates),
+  Output.say(connector, selectAllLines(candidates)),
+)
 // ---- Apply selected upgrades ------------------------------------------------
 
-applyUpgrades :: Proxy -> List UpgradeCandidate -> Wish {} {}
-export applyUpgrades = (proxy, selected) => {
-  updateJson = pipe(
-    MadlibDotJson.loadWithProxy(proxy),
-    mapRej(always({})),
-    map(
-      (mdj) => (
-        {
-          ...mdj,
-          dependencies: map(
-            (deps) => map(
-              (dep) => where(List.find((c) => c.currentUrl == dep.url, selected)) {
-                Just(cand) =>
-                  { ...dep, url: cand.newUrl }
-
-                Nothing =>
-                  dep
-              },
-              deps,
-            ),
-            mdj.dependencies,
-          ),
-        }
-      ),
+updateJson :: Connector -> List UpgradeCandidate -> Wish {} {}
+export updateJson = (connector, selected) => pipe(
+  MadlibDotJson.loadWithProxy(connector),
+  mapRej(always({})),
+  map(upgradeJson(selected)),
+  chain(
+    pipe(
+      MadlibDotJson.serialize,
+      connector.writeFile("madlib.json"),
+      mapRej(always({})),
     ),
-    chain(
-      (mdj) => pipe(
-        proxy.writeFile("madlib.json"),
-        mapRej(always({})),
-      )(MadlibDotJson.serialize(mdj)),
+  ),
+)("madlib.json")
+// lock errors are deliberately discarded, as before
+updateLock :: Connector -> List UpgradeCandidate -> Wish {} {}
+export updateLock = (connector, selected) => pipe(
+  MadlibLock.load(connector),
+  discardError(always(MadlibLock.empty)),
+  map(dropSelected(selected)),
+  chain(
+    pipe(
+      MadlibLock.write(connector, Constants.LOCK_FILE_PATH),
+      discardError(always({})),
     ),
-  )("madlib.json")
-
-  updateLock = pipe(
-    MadlibLock.load(proxy),
-    discardError(always(MadlibLock.empty)),
-    map(
-      (lock) => (
-        {
-          ...lock,
-          packages: List.reduce(
-            (dict, cand) => Dictionary.remove(cand.currentUrl, dict),
-            lock.packages,
-            selected,
-          ),
-        }
-      ),
-    ),
-    chain(
-      (lock) => pipe(
-        MadlibLock.write(proxy, Constants.LOCK_FILE_PATH),
-        discardError(always({})),
-      )(lock),
-    ),
-  )(Constants.LOCK_FILE_PATH)
-
-  return andDo(updateLock, updateJson)
+  ),
+)(Constants.LOCK_FILE_PATH)
+applyUpgrades :: Connector -> List UpgradeCandidate -> Wish {} {}
+export applyUpgrades = (connector, selected) => do {
+  _ <- updateJson(connector, selected)
+  return updateLock(connector, selected)
 }
 // ---- Orchestration ----------------------------------------------------------
 
-noUpgradesSelected :: {} -> Wish {} {}
-noUpgradesSelected = (_) => {
-  IO.putLine("No upgrades selected.")
-  return good({})
+runApplyUpgrades :: Connector -> List UpgradeCandidate -> Wish {} {}
+runApplyUpgrades = (connector, selected) => do {
+  _ <- Output.say(connector, applyingLines)
+  _ <- applyUpgrades(connector, selected)
+  return Output.say(connector, appliedLines(List.length(selected)))
 }
-runApplyUpgrades :: Proxy -> List UpgradeCandidate -> Wish {} {}
-runApplyUpgrades = (proxy, selectedCandidates) => {
-  count = List.length(selectedCandidates)
-  IO.putLine(Color.bold("Applying upgrades..."))
-  return pipe(
-    chain(
-      (_) => {
-        IO.putLine(
-          Color.green(
-            `Applied ${show(count)} upgrade(s). Run madlib install to fetch the new packages.`,
-          ),
-        )
-        IO.putLine("")
-        return good({})
-      },
-    ),
-  )(applyUpgrades(proxy, selectedCandidates))
-}
-applySelected :: Proxy -> List UpgradeCandidate -> Wish {} {}
-applySelected = (proxy, selectedCandidates) => List.isEmpty(selectedCandidates)
-  ? noUpgradesSelected({})
-  : runApplyUpgrades(proxy, selectedCandidates)
-noUpgradesAvailable :: {} -> Wish {} {}
-noUpgradesAvailable = (_) => {
-  IO.putLine(Color.green("All packages are up to date."))
-  IO.putLine("")
-  return good({})
-}
-runPicker :: Proxy -> List UpgradeCandidate -> Wish {} {}
-runPicker = (proxy, candidates) => pipe(
-  chain(applySelected(proxy)),
+applySelected :: Connector -> List UpgradeCandidate -> Wish {} {}
+applySelected = (connector, selected) => List.isEmpty(selected)
+  ? Output.say(connector, noSelectionLines)
+  : runApplyUpgrades(connector, selected)
+runPicker :: Connector -> List UpgradeCandidate -> Wish {} {}
+runPicker = (connector, candidates) => pipe(
+  chain(applySelected(connector)),
   discardError(always({})),
-)(proxy.isTTY({}) ? interactivePicker(candidates) : selectAll(candidates))
-processCandidates :: Proxy -> List UpgradeCandidate -> Wish {} {}
-processCandidates = (proxy, candidates) => List.isEmpty(candidates)
-  ? noUpgradesAvailable({})
-  : runPicker(proxy, candidates)
-noLockFile :: {} -> Wish {} {}
-noLockFile = (_) => {
-  IO.putLine(Color.yellow("madlib.lock not found — run madlib install first"))
-  return good({})
+)(connector.isTTY({}) ? interactivePicker(connector, candidates) : selectAll(connector, candidates))
+processCandidates :: Connector -> List UpgradeCandidate -> Wish {} {}
+processCandidates = (connector, candidates) => List.isEmpty(candidates)
+  ? Output.say(connector, upToDateLines)
+  : runPicker(connector, candidates)
+renderLock :: Connector -> MadlibLock.MadlibLock -> Wish {} {}
+renderLock = (connector, lock) => do {
+  candidates <- buildCandidates(connector, lock)
+  filtered <- filterRootCandidates(connector, candidates)
+  return processCandidates(connector, filtered)
 }
-renderLock :: Proxy -> MadlibLock.MadlibLock -> Wish {} {}
-renderLock = (proxy, lock) => do {
-  candidates <- buildCandidates(proxy, lock)
-  filteredCandidates <- filterRootCandidates(proxy, candidates)
-  _ <- processCandidates(proxy, filteredCandidates)
-  return of({})
-}
-render :: Proxy -> Wish {} {}
-export render = (proxy) => {
-  IO.putLine("")
-  IO.putLine("Checking for updates...")
-
-  return pipe(
-    bichain(always(noLockFile({})), renderLock(proxy)),
-  )(MadlibLock.load(proxy, Constants.LOCK_FILE_PATH))
+render :: Connector -> Wish {} {}
+export render = (connector) => do {
+  _ <- Output.say(connector, checkingLines)
+  return bichain(
+    always(Output.say(connector, noLockLines)),
+    renderLock(connector),
+    MadlibLock.load(connector, Constants.LOCK_FILE_PATH),
+  )
 }

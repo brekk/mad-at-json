@@ -1,0 +1,20 @@
+import type { Wish } from "Wish"
+
+import type { Might } from "might"
+
+import type { Connector } from "@model/Connector"
+
+import Might from "might"
+
+
+
+// lazy thunk without the Might constructor: map runs only when the Might is run
+suspend :: ({} -> a) -> Might a
+export suspend = (thunk) => map(thunk, Might.mighty({}))
+writeLines :: Connector -> List String -> Might {}
+export writeLines = (connector, lines) => Might.forEach(
+  (line) => suspend((_) => connector.putLine(line)),
+  lines,
+)
+say :: Connector -> List String -> Wish e {}
+export say = (connector, lines) => Might.toWish(writeLines(connector, lines))

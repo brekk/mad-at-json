@@ -1,5 +1,6 @@
 import type { Error, Response } from "Http"
 import type { CommandOptions, CommandResult } from "Process"
+import type { HandlerId } from "Terminal"
 import type { Wish } from "Wish"
 
 import type { Be } from "might"
@@ -22,9 +23,12 @@ import Might from "might"
 
 // we've consolidated a bunch of functions which touch things beyond our process
 // so we can cheat this for testing and other porpoises
-export alias Proxy = {
+export alias Connector = {
+  clearKeyPressedHandler :: HandlerId -> {},
   copy :: String -> String -> Directory.CopyOptions -> Wish IO.Error {},
   createDir :: String -> Directory.CreateOptions -> Wish IO.Error {},
+  disableTTYRawMode :: {} -> {},
+  enableTTYRawMode :: {} -> {},
   exec :: String -> List String -> CommandOptions -> Wish CommandResult CommandResult,
   exists :: String -> Wish {} Boolean,
   getBytes :: String -> Wish (Error ByteArray) (Response ByteArray),
@@ -33,6 +37,7 @@ export alias Proxy = {
     -> Wish (Error ByteArray) (Response ByteArray),
   isTTY :: {} -> Boolean,
   now :: {} -> Integer,
+  onKeyPressed :: (String -> {}) -> HandlerId,
   put :: String -> {},
   putLine :: String -> {},
   readDir :: String -> Wish IO.Error (List String),
@@ -43,7 +48,7 @@ export alias Proxy = {
   writeBytes :: String -> ByteArray -> Wish IO.Error {},
   writeFile :: String -> String -> Wish IO.Error {},
 }
-baseProxy :: Proxy
+baseProxy :: Connector
 export baseProxy = {
   put: IO.put,
   putLine: IO.putLine,
@@ -61,14 +66,20 @@ export baseProxy = {
   getBytes,
   getBytesWithProgress,
   isTTY: Terminal.isTTY,
+  clearKeyPressedHandler: Terminal.clearKeyPressedHandler,
+  disableTTYRawMode: Terminal.disableTTYRawMode,
+  enableTTYRawMode: Terminal.enableTTYRawMode,
   now: pipe(
     Date.now,
     Date.getTimestamp,
   ),
+  onKeyPressed: Terminal.onKeyPressed,
 }
 fakeGetBytes = (_) => Wish.good({ headers: [], status: Http.OK, body: ByteArray.empty() })
 binaryGoodUnit = (_, _) => Wish.good({})
-fakeProxy :: Proxy
+onKeyPressedFake :: (String -> {}) -> HandlerId
+onKeyPressedFake = (_) => (#- 0 -# :: HandlerId)
+fakeProxy :: Connector
 export fakeProxy = {
   put: (_) => {},
   putLine: (_) => {},
@@ -87,10 +98,14 @@ export fakeProxy = {
   getBytesWithProgress: (_, _) => fakeGetBytes(),
   isTTY: (_) => false,
   now: (_) => 0,
+  clearKeyPressedHandler: (_) => {},
+  disableTTYRawMode: (_) => {},
+  enableTTYRawMode: (_) => {},
+  onKeyPressed: onKeyPressedFake,
 }
 mightAppend :: Be String -> String -> {}
 mightAppend = (ref, s) => Might.run(Might.changeDrop((cur) => cur ++ s, ref))
-recordingProxy :: Be String -> Proxy
+recordingProxy :: Be String -> Connector
 export recordingProxy = (ref) => (
   { ...fakeProxy, put: mightAppend(ref), putLine: (s) => mightAppend(ref, s ++ "\n") }
 )

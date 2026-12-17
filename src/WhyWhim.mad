@@ -1,0 +1,18 @@
+import type { Whim } from "whim"
+
+import type { Connector } from "@model/Connector"
+
+import { always } from "Function"
+
+import Whim from "whim"
+import { Failure } from "whim/Failure"
+
+import Why from "@model/Why"
+
+
+
+render :: Connector -> String -> Whim {}
+export render = (connector, targetName) => Whim.fromWish(
+  always(Failure("mad-at-json", "Why", "render failed")),
+  Why.render(connector, targetName),
+)

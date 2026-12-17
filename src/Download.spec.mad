@@ -6,7 +6,7 @@ import String from "String"
 import { ErrorWithMessage, assertEquals, test } from "Test"
 import { bad, good, mapRej } from "Wish"
 
-import Proxy from "@model/Connector"
+import Connector from "@model/Connector"
 import Dependency from "@model/Dependency"
 import { downloadIfNotCached } from "@model/Download"
 import {
@@ -32,7 +32,7 @@ resultLabel = where {
     formatDownloadFailure(failure)
 }
 localExists = (path) => String.startsWith(".module_cache/", path) ? good(true) : bad({})
-fakeProxy = { ...Proxy.fakeProxy, readFile: (_) => good(""), exists: localExists }
+fakeProxy = { ...Connector.fakeProxy, readFile: (_) => good(""), exists: localExists }
 test(
   "downloadIfNotCached - valid cache is reused",
   (_) => {

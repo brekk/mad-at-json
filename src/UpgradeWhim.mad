@@ -1,0 +1,28 @@
+import type { Wish } from "Wish"
+
+import type { Whim } from "whim"
+
+import type { Connector } from "@model/Connector"
+import type { UpgradeCandidate } from "@model/Upgrade"
+
+import { always } from "Function"
+
+import Whim from "whim"
+import { Failure } from "whim/Failure"
+
+import Upgrade from "@model/Upgrade"
+
+
+
+fromRej :: String -> Wish {} a -> Whim a
+fromRej = (context) => Whim.fromWish(always(Failure("mad-at-json", "Upgrade", context)))
+applyUpgrades :: Connector -> List UpgradeCandidate -> Whim {}
+export applyUpgrades = (connector, selected) => do {
+  _ <- fromRej(
+    "madlib.json could not be loaded or written",
+    Upgrade.updateJson(connector, selected),
+  )
+  return fromRej("madlib.lock could not be updated", Upgrade.updateLock(connector, selected))
+}
+render :: Connector -> Whim {}
+export render = (connector) => fromRej("render failed", Upgrade.render(connector))

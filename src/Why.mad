@@ -1,11 +1,11 @@
+import type { Maybe } from "Maybe"
 import type { Wish } from "Wish"
 
-import type { Proxy } from "@model/Connector"
+import type { Connector } from "@model/Connector"
 import type { LockEntry } from "@model/MadlibLock"
 
 import Dictionary from "Dictionary"
 import { always } from "Function"
-import IO from "IO"
 import List from "List"
 import { Just, Nothing, fromMaybe } from "Maybe"
 import String from "String"
@@ -15,6 +15,7 @@ import Color from "@model/Color"
 import Constants from "@model/Constants"
 import MadlibDotJson from "@model/MadlibDotJson"
 import MadlibLock from "@model/MadlibLock"
+import Output from "@model/Output"
 import Version from "@model/Version"
 
 
@@ -43,7 +44,7 @@ export findPaths = (targetName, packages, currentPath, urlsToSearch) => pipe(
   List.flatten,
 )(urlsToSearch)
 urlToLabel :: Dictionary String LockEntry -> String -> String
-urlToLabel = (packages, url) => where(Dictionary.get(url, packages)) {
+export urlToLabel = (packages, url) => where(Dictionary.get(url, packages)) {
   Just(entry) =>
     `${Color.bold(entry.name)}@${entry.version}`
 
@@ -51,64 +52,56 @@ urlToLabel = (packages, url) => where(Dictionary.get(url, packages)) {
     Color.yellow(url)
 }
 pathToString :: Dictionary String LockEntry -> String -> List String -> String
-pathToString = (packages, rootLabel, urlPath) => pipe(
+export pathToString = (packages, root, urlPath) => pipe(
   map(urlToLabel(packages)),
-  (segments) => [rootLabel, ...segments],
+  (segments) => [root, ...segments],
   String.join(" → "),
 )(urlPath)
-printNotFound :: String -> {}
-printNotFound = (targetName) => IO.putLine(
-  `${Color.bold(targetName)} is not in the dependency tree`,
+rootUrls :: MadlibDotJson.MadlibDotJson -> List String
+export rootUrls = (mdj) => pipe(
+  fromMaybe([]),
+  map(.url),
+)(mdj.dependencies)
+rootLabel :: MadlibDotJson.MadlibDotJson -> String
+export rootLabel = (mdj) => `${Color.bold(mdj.name)}@${Version.showVersion(mdj.version)}`
+notFoundLines :: String -> List String
+export notFoundLines = (targetName) => [`${Color.bold(targetName)} is not in the dependency tree`]
+pathsLines :: String -> String -> List (List String) -> Dictionary String LockEntry -> List String
+export pathsLines = (targetName, label, paths, packages) => [
+    `${Color.bold(targetName)} is a dependency of:`,
+    "",
+  ]
+    ++ map((path) => `  ${pathToString(packages, label, path)}`, paths)
+whyLines :: MadlibDotJson.MadlibDotJson -> MadlibLock.MadlibLock -> String -> List String
+export whyLines = (mdj, lock, targetName) => {
+  paths = findPaths(targetName, lock.packages, [], rootUrls(mdj))
+  body = List.isEmpty(paths)
+    ? notFoundLines(targetName)
+    : pathsLines(targetName, rootLabel(mdj), paths, lock.packages)
+  return [""] ++ body ++ [""]
+}
+whyReport :: String
+  -> Maybe MadlibDotJson.MadlibDotJson
+  -> Maybe MadlibLock.MadlibLock
+  -> List String
+export whyReport = (targetName, maybeMdj, maybeLock) => where(#[maybeMdj, maybeLock]) {
+  #[Nothing, _] =>
+    [Color.red("madlib.json not found")]
+
+  #[Just(_), Nothing] =>
+    [Color.yellow("madlib.lock not found — run madlib install first")]
+
+  #[Just(mdj), Just(lock)] =>
+    whyLines(mdj, lock, targetName)
+}
+loadMaybe :: Wish e a -> Wish x (Maybe a)
+loadMaybe = pipe(
+  map(Just),
+  discardError(always(Nothing)),
 )
-printPaths :: String -> String -> List (List String) -> Dictionary String LockEntry -> {}
-printPaths = (targetName, rootLabel, paths, packages) => {
-  IO.putLine(`${Color.bold(targetName)} is a dependency of:`)
-  IO.putLine("")
-  List.forEach((path) => IO.putLine(`  ${pathToString(packages, rootLabel, path)}`), paths)
-}
-renderWhyOutput :: MadlibDotJson.MadlibDotJson -> MadlibLock.MadlibLock -> String -> {}
-renderWhyOutput = (mdj, lock, targetName) => {
-  rootLabel = `${Color.bold(mdj.name)}@${Version.showVersion(mdj.version)}`
-  rootDeps = pipe(
-    fromMaybe([]),
-    map(.url),
-  )(mdj.dependencies)
-  paths = findPaths(targetName, lock.packages, [], rootDeps)
-
-  IO.putLine("")
-  if (List.length(paths) == 0) {
-    printNotFound(targetName)
-  } else {
-    printPaths(targetName, rootLabel, paths, lock.packages)
-  }
-  IO.putLine("")
-}
-render :: Proxy -> String -> Wish {} {}
-export render = (proxy, targetName) => {
-  loadMdj = pipe(
-    map(Just),
-    discardError(always(Nothing)),
-  )(MadlibDotJson.loadWithProxy(proxy, "madlib.json"))
-
-  loadLock = pipe(
-    map(Just),
-    discardError(always(Nothing)),
-  )(MadlibLock.load(proxy, Constants.LOCK_FILE_PATH))
-
-  return chain(
-    (maybeMdj) => map(
-      (maybeLock) => where(#[maybeMdj, maybeLock]) {
-        #[Nothing, _] =>
-          IO.putLine(Color.red("madlib.json not found"))
-
-        #[Just(_), Nothing] =>
-          IO.putLine(Color.yellow("madlib.lock not found — run madlib install first"))
-
-        #[Just(mdj), Just(lock)] =>
-          renderWhyOutput(mdj, lock, targetName)
-      },
-      loadLock,
-    ),
-    loadMdj,
-  )
+render :: Connector -> String -> Wish {} {}
+export render = (connector, targetName) => do {
+  maybeMdj <- loadMaybe(MadlibDotJson.loadWithProxy(connector, "madlib.json"))
+  maybeLock <- loadMaybe(MadlibLock.load(connector, Constants.LOCK_FILE_PATH))
+  return Output.say(connector, whyReport(targetName, maybeMdj, maybeLock))
 }

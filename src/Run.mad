@@ -2,7 +2,7 @@ import type { Maybe } from "Maybe"
 import type { Wish } from "Wish"
 
 import type { Options } from "@model/ConflictResolver"
-import type { Proxy } from "@model/Connector"
+import type { Connector } from "@model/Connector"
 import type { Context } from "@model/Context"
 import type { Dependency } from "@model/Dependency"
 import type { DownloadResult } from "@model/Download"
@@ -59,7 +59,7 @@ pathing = (k) => pipe(
 )
 madpathFolder = pathing(Constants.MADLIB_MODULES_PATH)
 madtempFolder = pathing(Constants.TEMPORARY_MODULES_PATH)
-installNodeModules :: Proxy -> String -> Wish String String
+installNodeModules :: Connector -> String -> Wish String String
 installNodeModules = (proxy, pkgName) => {
   path = madpathFolder(pkgName)
   return pipe(
@@ -80,7 +80,7 @@ projectBaseUrl = pipe(
   .sanitizedUrl,
   mappend(Constants.TEMPORARY_MODULES_PATH),
 )
-readMadlibDotJson :: Proxy -> Dependency -> Wish {} (Validate MadlibDotJson)
+readMadlibDotJson :: Connector -> Dependency -> Wish {} (Validate MadlibDotJson)
 readMadlibDotJson = (proxy, dependency) => pipe(
   projectBaseUrl,
   mappend($, "/madlib.json"),
@@ -93,7 +93,7 @@ readMadlibDotJson = (proxy, dependency) => pipe(
     ),
   ),
 )(dependency)
-readVersionDotLock :: Proxy -> Dependency -> Wish {} (Validate (Maybe VersionDotLock))
+readVersionDotLock :: Connector -> Dependency -> Wish {} (Validate (Maybe VersionDotLock))
 readVersionDotLock = (proxy, dependency) => pipe(
   projectBaseUrl,
   mappend($, "/version.lock"),
@@ -106,7 +106,7 @@ readVersionDotLock = (proxy, dependency) => pipe(
   ),
   discardError(always(NotValid([VersionDotLockMissing], Nothing))),
 )(dependency)
-computeBuildHash :: Proxy -> Dependency -> Wish {} (Validate String)
+computeBuildHash :: Connector -> Dependency -> Wish {} (Validate String)
 computeBuildHash = (proxy, dependency) => pipe(
   (d) => proxy.exec(
     "madlib",
@@ -125,7 +125,7 @@ computeVersionHash = (versionDotLock, computedBuildHash, madlibDotJson) => (
     computedBuildHash,
   }
 )
-prepareValidationInput :: Proxy -> Dependency -> Wish {} (Validate ValidationInput)
+prepareValidationInput :: Connector -> Dependency -> Wish {} (Validate ValidationInput)
 prepareValidationInput = (proxy, dependency) => pipe(
   readVersionDotLock(proxy),
   map(liftA3(computeVersionHash)),
@@ -303,7 +303,7 @@ tryRecovering = (reporter, validation) => {
 
   return tryRecovery(validation)
 }
-processDependency :: Proxy
+processDependency :: Connector
   -> Reporter
   -> #[Context, List Dependency]
   -> Dependency
@@ -333,7 +333,7 @@ filterAlreadyInstalledDependencies = (context, dependencies) => List.reject(
     hasPackageBeenInstalled($, context),
   ),
 )(dependencies)
-processDependencies :: Proxy
+processDependencies :: Connector
   -> Reporter
   -> Context
   -> List Dependency
@@ -407,7 +407,7 @@ processDependencies = (proxy, reporter, context, dependencies) => {
       ),
     )(pending)
 }
-installedDependencyFolders :: Proxy -> Wish {} (List String)
+installedDependencyFolders :: Connector -> Wish {} (List String)
 installedDependencyFolders = (proxy) => pipe(
   proxy.readDir,
   discardError(always([])),
@@ -421,7 +421,7 @@ sameLockEntry :: LockEntry -> LockEntry -> Boolean
 sameLockEntry = (a, b) => (
   sameLockName(a, b) && sameVersion(a, b) && sameBuildHash(a, b) && sameVersionHash(a, b)
 )
-canReusePackage :: Proxy -> MadlibLock -> String -> LockEntry -> Wish {} Boolean
+canReusePackage :: Connector -> MadlibLock -> String -> LockEntry -> Wish {} Boolean
 canReusePackage = (proxy, previousLock, url, entry) => where(
   Dictionary.get(url, previousLock.packages)
 ) {
@@ -444,7 +444,7 @@ canReusePackage = (proxy, previousLock, url, entry) => where(
   Nothing =>
     of(false)
 }
-swapStagedPackage :: Proxy -> String -> String -> String -> Wish {} {}
+swapStagedPackage :: Connector -> String -> String -> String -> Wish {} {}
 swapStagedPackage = (proxy, destination, staging, backup) => pipe(
   proxy.exists,
   discardError(always(false)),
@@ -480,7 +480,7 @@ swapStagedPackage = (proxy, destination, staging, backup) => pipe(
       },
   ),
 )(destination)
-materializePackage :: Proxy -> MadlibLock -> #[String, LockEntry] -> Wish {} {}
+materializePackage :: Connector -> MadlibLock -> #[String, LockEntry] -> Wish {} {}
 materializePackage = (proxy, previousLock, pair) => where(pair) {
   #[url, entry] =>
     pipe(
@@ -515,7 +515,7 @@ materializePackage = (proxy, previousLock, pair) => where(pair) {
       ),
     )(entry)
 }
-materializeResolved :: Proxy -> MadlibLock -> MadlibDotJson -> MadlibLock -> Wish {} MadlibLock
+materializeResolved :: Connector -> MadlibLock -> MadlibDotJson -> MadlibLock -> Wish {} MadlibLock
 materializeResolved = (proxy, previousLock, rootMadlibDotJson, resolvedLock) => do {
   _ <- List.reduceM(
     (_, pair) => materializePackage(proxy, previousLock, pair),
@@ -530,7 +530,7 @@ materializeResolved = (proxy, previousLock, rootMadlibDotJson, resolvedLock) => 
   )(folders)
   return runPostInstallHook(true, rootMadlibDotJson, resolvedLock)
 }
-resolveConflicts :: Proxy
+resolveConflicts :: Connector
   -> Options
   -> Reporter
   -> Context
@@ -552,7 +552,7 @@ resolveConflicts = (proxy, options, reporter, context, previousLock, madlibDotJs
     },
   ),
 )(madlibDotJson)
-installPackages :: Proxy
+installPackages :: Connector
   -> Reporter
   -> Options
   -> MadlibLock
@@ -587,7 +587,7 @@ installPackages = (proxy, reporter, options, previousLock, context, madlibDotJso
  * as well as reading and saving the content of the package.json file in-memory
  * in order to restore it at it end
  */
-prepare :: Proxy -> String -> Wish String String
+prepare :: Connector -> String -> Wish String String
 prepare = (proxy, packageDotJsonPath) => pipe(
   always(
     mapRej(always(""), proxy.createDir(Constants.TEMPORARY_MODULES_PATH, { recursive: true })),
@@ -614,12 +614,12 @@ prepare = (proxy, packageDotJsonPath) => pipe(
     ),
   ),
 )(packageDotJsonPath)
-restorePackageDotJson :: Proxy -> String -> Wish {} {}
+restorePackageDotJson :: Connector -> String -> Wish {} {}
 restorePackageDotJson = (proxy, content) => pipe(
   proxy.writeFile("package.json"),
   mapRej(always({})),
 )(content)
-writeLockFile :: Proxy -> MadlibLock -> Wish {} {}
+writeLockFile :: Connector -> MadlibLock -> Wish {} {}
 writeLockFile = (proxy, lock) => {
   temporaryPath = `${Constants.LOCK_FILE_PATH}.tmp`
   return pipe(
@@ -642,7 +642,7 @@ makePrefetchDep = (url) => (
 // and global caches are warm before the main install loop starts.  This turns
 // depth-sequential network round-trips into a single parallel fan-out for any
 // graph already captured in the lock (e.g. CI with a committed lock file).
-prefetchFromLock :: Proxy -> MadlibLock.MadlibLock -> Wish {} {}
+prefetchFromLock :: Connector -> MadlibLock.MadlibLock -> Wish {} {}
 prefetchFromLock = (proxy, lock) => pipe(
   Dictionary.keys,
   map((url) => andDo(of({}), downloadIfNotCached(proxy, (_, _) => {}, makePrefetchDep(url)))),
@@ -654,7 +654,7 @@ prefetchFromLock = (proxy, lock) => pipe(
 // Packages found on disk are marked as installed so the main loop skips
 // them (delta install). The previous lock is kept as the source graph so
 // already-installed packages can still contribute their transitive deps.
-buildDeltaContext :: Proxy -> MadlibLock.MadlibLock -> Wish {} Context
+buildDeltaContext :: Connector -> MadlibLock.MadlibLock -> Wish {} Context
 buildDeltaContext = (proxy, { packages }) => pipe(
   Dictionary.toList,
   map(
@@ -703,7 +703,7 @@ restore = (install, restorePkg) => bichain(
     ),
   )("madlib.json"),
 )
-run :: Options -> Proxy -> Wish {} {}
+run :: Options -> Connector -> Wish {} {}
 export run = (options, proxy) => {
   reporter = Reporter.make(proxy.isTTY({}), proxy.now({}))
   reporter.start({})

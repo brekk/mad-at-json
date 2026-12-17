@@ -1,6 +1,6 @@
 import type { Wish } from "Wish"
 
-import type { Proxy } from "@model/Connector"
+import type { Connector } from "@model/Connector"
 import type { LockEntry } from "@model/MadlibLock"
 
 import Dictionary from "Dictionary"
@@ -128,7 +128,7 @@ renderGraphOutput = (mdj, lock) => {
   IO.putLine(`${Color.bold(mdj.name)}@${Version.showVersion(mdj.version)}`)
   List.forEach(IO.putLine, where(renderResult) { #[lines, _] => lines })
 }
-render :: Proxy -> Wish {} {}
+render :: Connector -> Wish {} {}
 export render = (proxy) => {
   loadMdj = pipe(
     map(Just),

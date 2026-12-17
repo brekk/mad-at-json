@@ -1,7 +1,7 @@
 import type { Maybe } from "Maybe"
 import type { Wish } from "Wish"
 
-import type { Proxy } from "@model/Connector"
+import type { Connector } from "@model/Connector"
 import type { MadlibDotJson } from "@model/MadlibDotJson"
 import type { LockEntry, MadlibLock, Resolution } from "@model/MadlibLock"
 
@@ -117,7 +117,7 @@ latestPatchChoice = (choices) => where(parsedChoices(choices)) {
   _ =>
     Nothing
 }
-pickForConflict :: Proxy
+pickForConflict :: Connector
   -> String
   -> Dictionary String LockEntry
   -> List String
@@ -284,7 +284,7 @@ staleResolution = (name, resolution, choices) => {
       ++ "@VERSION",
   )
 }
-resolveNameWithProxy :: Proxy
+resolveNameWithProxy :: Connector
   -> Options
   -> String
   -> List String
@@ -390,7 +390,7 @@ printGuidance = (madlibDotJson, lock, message) => {
     ConflictAnalysis.findConflictedNames(lock.packages),
   )
 }
-run :: Proxy -> Options -> MadlibDotJson -> MadlibLock -> Wish String MadlibLock
+run :: Connector -> Options -> MadlibDotJson -> MadlibLock -> Wish String MadlibLock
 export run = (config, options, madlibDotJson, lock) => {
   rootLabel = Color.bold(madlibDotJson.name) ++ "@" ++ Version.showVersion(madlibDotJson.version)
   rootDeps = pipe(
