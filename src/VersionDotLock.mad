@@ -1,6 +1,6 @@
 import type { Wish } from "Wish"
 
-import type { Proxy } from "@model/Proxy"
+import type { Proxy } from "@model/Connector"
 
 import { Left, Right } from "Either"
 import { always } from "Function"
@@ -11,10 +11,10 @@ import List from "List"
 import { Just, Nothing } from "Maybe"
 import { bad, bichain, mapRej } from "Wish"
 
+import { baseProxy } from "@model/Connector"
 import Q from "@model/JsonPrint"
 import _List from "@model/List"
 import Log from "@model/Log"
-import { baseProxy } from "@model/Proxy"
 
 
 

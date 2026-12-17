@@ -8,8 +8,8 @@ import { bad, bichain, good, mapRej } from "Wish"
 
 import { pruneConflict, versionChoices } from "@model/ConflictResolver"
 import ConflictResolver from "@model/ConflictResolver"
+import { fakeProxy } from "@model/Connector"
 import { Exact, LatestPatch } from "@model/MadlibLock"
-import { fakeProxy } from "@model/Proxy"
 import { AnyVersion, Version } from "@model/Version"
 
 

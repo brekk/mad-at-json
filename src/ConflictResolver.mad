@@ -1,9 +1,9 @@
 import type { Maybe } from "Maybe"
 import type { Wish } from "Wish"
 
+import type { Proxy } from "@model/Connector"
 import type { MadlibDotJson } from "@model/MadlibDotJson"
 import type { LockEntry, MadlibLock, Resolution } from "@model/MadlibLock"
-import type { Proxy } from "@model/Proxy"
 
 import { ge } from "Compare"
 import Dictionary from "Dictionary"

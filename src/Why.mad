@@ -1,7 +1,7 @@
 import type { Wish } from "Wish"
 
+import type { Proxy } from "@model/Connector"
 import type { LockEntry } from "@model/MadlibLock"
-import type { Proxy } from "@model/Proxy"
 
 import Dictionary from "Dictionary"
 import { always } from "Function"

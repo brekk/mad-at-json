@@ -3,8 +3,8 @@ import type { Value } from "Json/Value"
 import type { Maybe } from "Maybe"
 import type { Wish } from "Wish"
 
+import type { Proxy } from "@model/Connector"
 import type { Dependency } from "@model/Dependency"
-import type { Proxy } from "@model/Proxy"
 
 import { Left, Right } from "Either"
 import Fn from "Function"
@@ -18,11 +18,11 @@ import { Just, Nothing, fromMaybe } from "Maybe"
 import Wish from "Wish"
 import { bad, mapRej } from "Wish"
 
+import { baseProxy } from "@model/Connector"
 import Dependency from "@model/Dependency"
 import Q from "@model/JsonPrint"
 import _List from "@model/List"
 import Log from "@model/Log"
-import { baseProxy } from "@model/Proxy"
 import Version from "@model/Version"
 
 

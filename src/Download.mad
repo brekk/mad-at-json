@@ -1,7 +1,7 @@
 import type { Wish } from "Wish"
 
+import type { Proxy } from "@model/Connector"
 import type { Dependency } from "@model/Dependency"
-import type { Proxy } from "@model/Proxy"
 
 import FilePath from "FilePath"
 import { always, ifElse } from "Function"

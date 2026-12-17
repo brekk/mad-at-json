@@ -2,6 +2,8 @@ import type { Error, Response } from "Http"
 import type { CommandOptions, CommandResult } from "Process"
 import type { Wish } from "Wish"
 
+import type { Be } from "might"
+
 import Archive from "Archive"
 import ByteArray from "ByteArray"
 import Date from "Date"
@@ -13,6 +15,8 @@ import IO from "IO"
 import { exec } from "Process"
 import Terminal from "Terminal"
 import Wish from "Wish"
+
+import Might from "might"
 
 
 
@@ -84,3 +88,11 @@ export fakeProxy = {
   isTTY: (_) => false,
   now: (_) => 0,
 }
+mightAppend :: Be String -> String -> {}
+mightAppend = (ref, s) => Might.run(Might.changeDrop((cur) => cur ++ s, ref))
+recordingProxy :: Be String -> Proxy
+export recordingProxy = (ref) => (
+  { ...fakeProxy, put: mightAppend(ref), putLine: (s) => mightAppend(ref, s ++ "\n") }
+)
+
+// usage: ref = Might.run(Might.mightBe("")); read with Might.run(Might.grab(ref))

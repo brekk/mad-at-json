@@ -2,7 +2,7 @@ import type { Value } from "Json/Value"
 
 import type { Wish } from "Wish"
 
-import type { Proxy } from "@model/Proxy"
+import type { Proxy } from "@model/Connector"
 
 import Dictionary from "Dictionary"
 import { Left, Right } from "Either"

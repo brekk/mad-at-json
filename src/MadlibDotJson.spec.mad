@@ -9,10 +9,10 @@ import { bad, bichain, good } from "Wish"
 
 import Study from "Study"
 
+import { fakeProxy } from "@model/Connector"
 import Dependency from "@model/Dependency"
 import { loadWithProxy, parse } from "@model/MadlibDotJson"
 import MadAt from "@model/MadlibDotJson"
-import { fakeProxy } from "@model/Proxy"
 import { sanitizeUrl } from "@model/URL"
 import { AnyVersion } from "@model/Version"
 import { Version } from "@model/Version"
@@ -139,4 +139,110 @@ Study.report(
   MadAt.hasDependency($, MADLIB_MINIMAL_WITH_DEPS),
   "hasDependency",
   [#["whatever", true], #["doorbell", false]],
+)
+import Dict from "Dictionary"
+import Test from "Test"
+import Wish from "Wish"
+
+import D from "@model/Dependency"
+import M from "@model/MadlibDotJson"
+import V from "@model/Version"
+
+
+
+base = M.create("x", V.Version(1, 2, 3), "src/Main.mad")
+full = {
+  ...base,
+  bin: Just("bin/x"),
+  madlibVersion: Just("0.1.0"),
+  hooks: Just(Dict.insert("pre", "echo", Dict.empty)),
+  importAliases: Just(Dict.insert("@", "src", Dict.empty)),
+}
+depA = D.createWithName(Just("a"), "https://x.biz/a.zip")
+depB = D.createWithName(Just("b"), "https://x.biz/b.zip")
+withDeps = (deps) => ({ ...base, dependencies: Just(deps) })
+fileProxy = (text) => ({ ...fakeProxy, readFile: (_) => Wish.good(text) })
+badPathBash = Wish.mapRej(Test.Error)
+goodPathTrash = map((_) => {})
+Study.report((x) => x, "create", [#[M.create("x", V.Version(1, 2, 3), "src/Main.mad"), base]])
+Study.asyncReport(
+  pipe(
+    M.parse,
+    badPathBash,
+  ),
+  "parse",
+  [
+    #[`{"name":"x","version":"1.2.3","main":"src/Main.mad"}`, base],
+    #[
+      `{"name":"x","version":"1.2.3","main":"src/Main.mad","bin":"bin/x","madlibVersion":"0.1.0","hooks":{"pre":"echo"},"importAliases":{"@":"src"}}`,
+      full,
+    ],
+  ],
+)
+Study.asyncReport(
+  pipe(
+    M.serialize,
+    M.parse,
+    Wish.mapRej(Test.Error),
+  ),
+  "serialize/parse round trip",
+  [#[base, base], #[full, full]],
+)
+Study.asyncFail(
+  pipe(
+    M.loadWithProxy(fakeProxy),
+    goodPathTrash,
+  ),
+  "loadWithProxy not found",
+  [
+    #[
+      "madlib.json",
+      "madlib.json file at path 'madlib.json' is malformed\nError: madlib.json file not found at path 'madlib.json'",
+    ],
+  ],
+)
+Study.asyncReport(
+  pipe(
+    M.loadWithProxy(fileProxy(M.serialize(full))),
+    Wish.mapRej(Test.Error),
+  ),
+  "loadWithProxy",
+  [#["madlib.json", full]],
+)
+Study.report(
+  Study.caseN2(M.hasDependency),
+  "hasDependency",
+  [
+    #[#["a", base], false],
+    #[#["a", withDeps([])], false],
+    #[#["a", withDeps([depA])], true],
+    #[#["b", withDeps([depA])], false],
+    #[#["b", withDeps([depA, depB])], true],
+  ],
+)
+Study.report(
+  Study.caseN2(M._insertDependency),
+  "_insertDependency",
+  [#[#[depB, withDeps([depA])], withDeps([depA, depB])], #[#[depB, base], base]],
+)
+Study.report(
+  Study.caseN2(M.ensureDependency),
+  "ensureDependency",
+  [
+    #[#[depA, withDeps([depA])], withDeps([depA])],
+    #[#[depB, withDeps([depA])], withDeps([depA, depB])],
+  ],
+)
+Study.report(
+  Study.caseN4(M.ensureConstructedDependency),
+  "ensureConstructedDependency",
+  [
+    #[
+      #["desc", "b", "https://x.biz/b.zip", withDeps([depA])],
+      withDeps([
+        depA,
+        D.createWithNameAndDescription(Just("desc"), Just("b"), "https://x.biz/b.zip"),
+      ]),
+    ],
+  ],
 )

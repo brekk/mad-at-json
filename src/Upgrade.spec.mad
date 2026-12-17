@@ -5,7 +5,7 @@ import String from "String"
 import { ErrorWithMessage, assertEquals, test } from "Test"
 import { good, mapRej } from "Wish"
 
-import { fakeProxy } from "@model/Proxy"
+import { fakeProxy } from "@model/Connector"
 import { applyUpgrades, buildNewUrl, parseGitHubTagUrl } from "@model/Upgrade"
 
 

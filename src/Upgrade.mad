@@ -1,7 +1,7 @@
 import type { Maybe } from "Maybe"
 import type { Wish } from "Wish"
 
-import type { Proxy } from "@model/Proxy"
+import type { Proxy } from "@model/Connector"
 
 import ByteArray from "ByteArray"
 import Dictionary from "Dictionary"

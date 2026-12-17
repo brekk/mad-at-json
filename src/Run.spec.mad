@@ -6,7 +6,7 @@ import String from "String"
 import { ErrorWithMessage, assertEquals, test } from "Test"
 import { bad, bichain, good, mapRej } from "Wish"
 
-import { fakeProxy } from "@model/Proxy"
+import { fakeProxy } from "@model/Connector"
 import { run } from "@model/Run"
 import { sanitizeUrl } from "@model/URL"
 

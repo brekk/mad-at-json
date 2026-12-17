@@ -530,3 +530,149 @@ Study.report(
     ],
   ],
 )
+import Dict from "Dictionary"
+
+import Context from "@model/Context"
+import Dependency from "@model/Dependency"
+import MadlibDotJson from "@model/MadlibDotJson"
+import VV from "@model/Version"
+
+
+
+v100 = VV.Version(1, 0, 0)
+v123 = VV.Version(1, 2, 3)
+v200 = VV.Version(2, 0, 0)
+mdj = MadlibDotJson.create("pkg", v123, "src/Main.mad")
+baseDep = Dependency.createWithName(Nothing, "https://x.biz/pkg.zip")
+depAny = { ...baseDep, versionRange: VV.AnyVersion }
+depFrom2 = { ...baseDep, versionRange: VV.FromVersion(v200) }
+emptyApi = {
+  apiAliases: Dict.empty,
+  apiInstances: [],
+  apiInterfaces: Dict.empty,
+  apiNames: Dict.empty,
+  apiTypes: Dict.empty,
+}
+lockOf = (b, h) => Just({ buildHash: b, versionHash: h, jsApi: emptyApi, llvmApi: emptyApi })
+inputOf = (lock) => (
+  { computedBuildHash: "b", computedVersionHash: "v", madlibDotJson: mdj, versionDotLock: lock }
+)
+ctxWith = (version, range) => Context.updateEntry("pkg", { version, range }, Context.initialContext)
+outOf = (context, shouldCopy, dep) => (
+  {
+    context,
+    shouldCopy,
+    dependency: { ...dep, name: Just("pkg") },
+    madlibDotJson: mdj,
+    buildHash: "b",
+    versionHash: "v",
+  }
+)
+validateWrap = (subtitle, cases) => pipe(
+  mappend("validate: "),
+  Study.report(Study.caseN3(V.validate), $, cases),
+)(subtitle)
+validateWrap(
+  "no lock, nothing installed",
+  [
+    #[
+      #[Context.initialContext, depAny, inputOf(Nothing)],
+      Valid(outOf(ctxWith(Just(v123), VV.AnyVersion), true, depAny)),
+    ],
+  ],
+)
+validateWrap(
+  "same version already installed",
+  [
+    #[
+      #[ctxWith(Just(v123), VV.AnyVersion), depAny, inputOf(Nothing)],
+      Valid(outOf(ctxWith(Just(v123), VV.AnyVersion), false, depAny)),
+    ],
+  ],
+)
+validateWrap(
+  "different version installed",
+  [
+    #[
+      #[ctxWith(Just(v100), VV.AnyVersion), depAny, inputOf(Nothing)],
+      Valid(outOf(ctxWith(Just(v123), VV.AnyVersion), true, depAny)),
+    ],
+  ],
+)
+validateWrap(
+  "out of range, nothing installed",
+  [
+    #[
+      #[Context.initialContext, depFrom2, inputOf(Nothing)],
+      NotValid(
+        [OutOfRangeVersion],
+        outOf(ctxWith(Just(v123), VV.FromVersion(v200)), true, depFrom2),
+      ),
+    ],
+  ],
+)
+validateWrap(
+  "out of range, already installed: keep installed version, no copy",
+  [
+    #[
+      #[ctxWith(Just(v100), VV.AnyVersion), depFrom2, inputOf(Nothing)],
+      NotValid(
+        [OutOfRangeVersion],
+        outOf(ctxWith(Just(v100), VV.FromVersion(v200)), false, depFrom2),
+      ),
+    ],
+  ],
+)
+validateWrap(
+  "range constraint comes from the context",
+  [
+    #[
+      #[ctxWith(Just(v100), VV.FromVersion(v200)), depAny, inputOf(Nothing)],
+      NotValid(
+        [OutOfRangeVersion],
+        outOf(ctxWith(Just(v100), VV.FromVersion(v200)), false, depAny),
+      ),
+    ],
+  ],
+)
+validateWrap(
+  "hashes match",
+  [
+    #[
+      #[Context.initialContext, depAny, inputOf(lockOf("b", "v"))],
+      Valid(outOf(ctxWith(Just(v123), VV.AnyVersion), true, depAny)),
+    ],
+  ],
+)
+validateWrap(
+  "hash mismatches",
+  [
+    #[
+      #[Context.initialContext, depAny, inputOf(lockOf("x", "v"))],
+      NotValid([InvalidBuildHash], outOf(ctxWith(Just(v123), VV.AnyVersion), true, depAny)),
+    ],
+    #[
+      #[Context.initialContext, depAny, inputOf(lockOf("b", "x"))],
+      NotValid([InvalidVersionHash], outOf(ctxWith(Just(v123), VV.AnyVersion), true, depAny)),
+    ],
+    #[
+      #[Context.initialContext, depAny, inputOf(lockOf("x", "x"))],
+      NotValid(
+        [InvalidBuildHash, InvalidVersionHash],
+        outOf(ctxWith(Just(v123), VV.AnyVersion), true, depAny),
+      ),
+    ],
+  ],
+)
+validateWrap(
+  "all three warnings, in order",
+  [
+    #[
+      #[Context.initialContext, depFrom2, inputOf(lockOf("x", "x"))],
+      NotValid(
+        [InvalidBuildHash, InvalidVersionHash, OutOfRangeVersion],
+        outOf(ctxWith(Just(v123), VV.FromVersion(v200)), true, depFrom2),
+      ),
+    ],
+  ],
+)

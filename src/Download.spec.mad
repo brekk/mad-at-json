@@ -6,6 +6,7 @@ import String from "String"
 import { ErrorWithMessage, assertEquals, test } from "Test"
 import { bad, good, mapRej } from "Wish"
 
+import Proxy from "@model/Connector"
 import Dependency from "@model/Dependency"
 import { downloadIfNotCached } from "@model/Download"
 import {
@@ -15,7 +16,6 @@ import {
   FromRemote,
   formatDownloadFailure,
 } from "@model/Download"
-import Proxy from "@model/Proxy"
 import { sanitizeUrl } from "@model/URL"
 import { AnyVersion } from "@model/Version"
 

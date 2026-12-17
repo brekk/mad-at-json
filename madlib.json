@@ -18,6 +18,11 @@
       "minVersion": "1.0.4",
       "url": "https://github.com/brekk/party-bus/archive/refs/tags/v1.0.4.zip",
       "description": "PartyBus"
+    },
+    {
+      "minVersion": "1.1.0",
+      "url": "https://github.com/brekk/might/archive/refs/tags/v1.1.0.zip",
+      "description": "might"
     }
   ]
 }
