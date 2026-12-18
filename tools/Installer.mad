@@ -10,7 +10,7 @@ import Process from "Process"
 import String from "String"
 import { fulfill } from "Wish"
 
-import { baseProxy } from "@model/Connector"
+import { baseConnector } from "@model/Connector"
 import Graph from "@model/Graph"
 import Log from "@model/Log"
 import { run } from "@model/Run"
@@ -71,7 +71,7 @@ parseMode = (args) => where(List.drop(1, args)) {
 }
 main = () => {
   mode = parseMode(Process.Argv)
-  config = baseProxy
+  config = baseConnector
   exitWithError = (error) => {
     IO.trace("error", error)
     return Process.exit(1)

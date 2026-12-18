@@ -7,7 +7,7 @@ import String from "String"
 import { ErrorWithMessage, assertEquals, test } from "Test"
 import { bad, bichain, good, mapRej } from "Wish"
 
-import { fakeProxy } from "@model/Connector"
+import { fakeConnector } from "@model/Connector"
 import { Exact, empty, load, normalizeDependencies, write } from "@model/MadlibLock"
 
 
@@ -32,40 +32,40 @@ test(
 test(
   "load - parses lockfileVersion from valid JSON",
   (_) => {
-    proxy = { ...fakeProxy, readFile: (_) => good(VALID_LOCK_JSON) }
+    connector = { ...fakeConnector, readFile: (_) => good(VALID_LOCK_JSON) }
     return pipe(
       mapRej(always(ErrorWithMessage("load failed"))),
       chain((lock) => assertEquals(lock.lockfileVersion, 1)),
-    )(load(proxy, "./madlib.lock"))
+    )(load(connector, "./madlib.lock"))
   },
 )
 test(
   "load - treats a v1 lock as having no saved resolutions",
   (_) => {
-    proxy = { ...fakeProxy, readFile: (_) => good(VALID_LOCK_JSON) }
+    connector = { ...fakeConnector, readFile: (_) => good(VALID_LOCK_JSON) }
     return pipe(
       mapRej(always(ErrorWithMessage("load failed"))),
       chain((lock) => assertEquals(Dictionary.length(lock.resolutions), 0)),
-    )(load(proxy, "./madlib.lock"))
+    )(load(connector, "./madlib.lock"))
   },
 )
 test(
   "load - rejects malformed v2 resolutions instead of discarding them",
   (_) => {
     malformed = `{"lockfileVersion":2,"resolutions":{"study":{"strategy":"wrong","version":"1.0.0","url":"x"}},"packages":{}}`
-    proxy = { ...fakeProxy, readFile: (_) => good(malformed) }
+    connector = { ...fakeConnector, readFile: (_) => good(malformed) }
     return pipe(
       bichain(
         (_) => good({}),
         (_) => bad(ErrorWithMessage("expected malformed resolutions to fail")),
       ),
-    )(load(proxy, "./madlib.lock"))
+    )(load(connector, "./madlib.lock"))
   },
 )
 test(
   "load - parses package entry from valid JSON",
   (_) => {
-    proxy = { ...fakeProxy, readFile: (_) => good(VALID_LOCK_JSON) }
+    connector = { ...fakeConnector, readFile: (_) => good(VALID_LOCK_JSON) }
     return pipe(
       mapRej(always(ErrorWithMessage("load failed"))),
       chain(
@@ -80,31 +80,31 @@ test(
           }),
         ),
       ),
-    )(load(proxy, "./madlib.lock"))
+    )(load(connector, "./madlib.lock"))
   },
 )
 test(
   "load - fails when file is not found",
   (_) => {
-    proxy = { ...fakeProxy, readFile: (_) => bad(IO.UnknownError) }
+    connector = { ...fakeConnector, readFile: (_) => bad(IO.UnknownError) }
     return pipe(
       bichain(
         (err) => assertEquals(String.contains("not found", err), true),
         (_) => bad(ErrorWithMessage("expected load to fail but it succeeded")),
       ),
-    )(load(proxy, "./madlib.lock"))
+    )(load(connector, "./madlib.lock"))
   },
 )
 test(
   "load - fails with diagnostic for malformed JSON",
   (_) => {
-    proxy = { ...fakeProxy, readFile: (_) => good("not valid json at all") }
+    connector = { ...fakeConnector, readFile: (_) => good("not valid json at all") }
     return pipe(
       bichain(
         (err) => assertEquals(String.contains("malformed", err), true),
         (_) => bad(ErrorWithMessage("expected load to fail but it succeeded")),
       ),
-    )(load(proxy, "./madlib.lock"))
+    )(load(connector, "./madlib.lock"))
   },
 )
 test(
@@ -127,8 +127,8 @@ test(
         ],
       ]),
     }
-    proxy = {
-      ...fakeProxy,
+    connector = {
+      ...fakeConnector,
       writeFile: (_, content) => {
         written := content
         return good({})
@@ -137,15 +137,15 @@ test(
     return pipe(
       mapRej(always(ErrorWithMessage("write failed"))),
       chain((_) => assertEquals(String.contains(`"mypkg"`, written), true)),
-    )(write(proxy, "./madlib.lock", lock))
+    )(write(connector, "./madlib.lock", lock))
   },
 )
 test(
   "write - serialized content includes lockfileVersion",
   (_) => {
     written = ""
-    proxy = {
-      ...fakeProxy,
+    connector = {
+      ...fakeConnector,
       writeFile: (_, content) => {
         written := content
         return good({})
@@ -154,7 +154,7 @@ test(
     return pipe(
       mapRej(always(ErrorWithMessage("write failed"))),
       chain((_) => assertEquals(String.contains(`"lockfileVersion"`, written), true)),
-    )(write(proxy, "./madlib.lock", empty))
+    )(write(connector, "./madlib.lock", empty))
   },
 )
 test(
@@ -177,8 +177,8 @@ test(
         ],
       ]),
     }
-    proxy = {
-      ...fakeProxy,
+    connector = {
+      ...fakeConnector,
       readFile: (_) => good(stored),
       writeFile: (_, content) => {
         stored := content
@@ -187,18 +187,18 @@ test(
     }
     return pipe(
       mapRej(always("write failed")),
-      chain((_) => load(proxy, "./madlib.lock")),
+      chain((_) => load(connector, "./madlib.lock")),
       mapRej(always(ErrorWithMessage("round-trip failed"))),
       chain((reloaded) => assertEquals(reloaded.lockfileVersion, 2)),
-    )(write(proxy, "./madlib.lock", lock))
+    )(write(connector, "./madlib.lock", lock))
   },
 )
 test(
   "round-trip: exact resolutions retain strategy, version and URL",
   (_) => {
     stored = ""
-    proxy = {
-      ...fakeProxy,
+    connector = {
+      ...fakeConnector,
       writeFile: (_, content) => {
         stored := content
         return good({})
@@ -214,7 +214,7 @@ test(
     }
     return pipe(
       mapRej(always("write failed")),
-      chain((_) => load(proxy, "./madlib.lock")),
+      chain((_) => load(connector, "./madlib.lock")),
       mapRej(always(ErrorWithMessage("resolution round-trip failed"))),
       chain(
         (reloaded) => assertEquals(
@@ -222,7 +222,7 @@ test(
           Just({ strategy: Exact, version: "0.0.6", url: "https://example.com/study.zip" }),
         ),
       ),
-    )(write(proxy, "./madlib.lock", lock))
+    )(write(connector, "./madlib.lock", lock))
   },
 )
 // ---- normalizeDependencies ---------------------------------------------------
@@ -388,8 +388,8 @@ test(
       resolutions: Dictionary.empty,
       packages: Dictionary.fromList([#["https://example.com/roundtrip.zip", originalEntry]]),
     }
-    proxy = {
-      ...fakeProxy,
+    connector = {
+      ...fakeConnector,
       readFile: (_) => good(stored),
       writeFile: (_, content) => {
         stored := content
@@ -398,7 +398,7 @@ test(
     }
     return pipe(
       mapRej(always("write failed")),
-      chain((_) => load(proxy, "./madlib.lock")),
+      chain((_) => load(connector, "./madlib.lock")),
       mapRej(always(ErrorWithMessage("round-trip failed"))),
       chain(
         (reloaded) => assertEquals(
@@ -406,6 +406,6 @@ test(
           Just(originalEntry),
         ),
       ),
-    )(write(proxy, "./madlib.lock", lock))
+    )(write(connector, "./madlib.lock", lock))
   },
 )

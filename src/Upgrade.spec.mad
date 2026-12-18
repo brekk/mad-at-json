@@ -5,7 +5,7 @@ import String from "String"
 import { ErrorWithMessage, assertEquals, test } from "Test"
 import { good, mapRej } from "Wish"
 
-import { fakeProxy } from "@model/Connector"
+import { fakeConnector } from "@model/Connector"
 import { applyUpgrades, buildNewUrl, parseGitHubTagUrl } from "@model/Upgrade"
 
 
@@ -81,8 +81,8 @@ test(
   "applyUpgrades - replaces old URL with new URL in madlib.json",
   (_) => {
     written = ""
-    proxy = {
-      ...fakeProxy,
+    connector = {
+      ...fakeConnector,
       readFile: (path) => path == "madlib.json" ? good(MADLIB_JSON_WITH_DEP) : good("{}"),
       writeFile: (path, content) => {
         if (path == "madlib.json") do {
@@ -95,15 +95,15 @@ test(
     return pipe(
       mapRej(always(ErrorWithMessage("applyUpgrades failed"))),
       chain((_) => assertEquals(String.contains(NEW_URL, written), true)),
-    )(applyUpgrades(proxy, [UPGRADE_CANDIDATE]))
+    )(applyUpgrades(connector, [UPGRADE_CANDIDATE]))
   },
 )
 test(
   "applyUpgrades - old URL is no longer present in updated madlib.json",
   (_) => {
     written = ""
-    proxy = {
-      ...fakeProxy,
+    connector = {
+      ...fakeConnector,
       readFile: (path) => path == "madlib.json" ? good(MADLIB_JSON_WITH_DEP) : good("{}"),
       writeFile: (path, content) => {
         if (path == "madlib.json") do {
@@ -116,15 +116,15 @@ test(
     return pipe(
       mapRej(always(ErrorWithMessage("applyUpgrades failed"))),
       chain((_) => assertEquals(String.contains(CURRENT_URL, written), false)),
-    )(applyUpgrades(proxy, [UPGRADE_CANDIDATE]))
+    )(applyUpgrades(connector, [UPGRADE_CANDIDATE]))
   },
 )
 test(
   "applyUpgrades - removes old URL key from lock file",
   (_) => {
     writtenLock = ""
-    proxy = {
-      ...fakeProxy,
+    connector = {
+      ...fakeConnector,
       readFile: (path) => path == "./madlib.lock" ? good(LOCK_JSON) : good(MADLIB_JSON_WITH_DEP),
       writeFile: (path, content) => {
         if (path == "./madlib.lock") do {
@@ -137,15 +137,15 @@ test(
     return pipe(
       mapRej(always(ErrorWithMessage("applyUpgrades failed"))),
       chain((_) => assertEquals(String.contains(CURRENT_URL, writtenLock), false)),
-    )(applyUpgrades(proxy, [UPGRADE_CANDIDATE]))
+    )(applyUpgrades(connector, [UPGRADE_CANDIDATE]))
   },
 )
 test(
   "applyUpgrades - empty selection still writes madlib.json with same dep URL",
   (_) => {
     written = ""
-    proxy = {
-      ...fakeProxy,
+    connector = {
+      ...fakeConnector,
       readFile: (_) => good(MADLIB_JSON_WITH_DEP),
       writeFile: (path, content) => {
         if (path == "madlib.json") do {
@@ -158,7 +158,7 @@ test(
     return pipe(
       mapRej(always(ErrorWithMessage("applyUpgrades failed"))),
       chain((_) => assertEquals(String.contains(CURRENT_URL, written), true)),
-    )(applyUpgrades(proxy, []))
+    )(applyUpgrades(connector, []))
   },
 )
 jsonWithTwo = `{
@@ -183,8 +183,8 @@ test(
       newUrl: "https://github.com/example/other/archive/refs/tags/v0.2.0.zip",
       latestTag: "v0.2.0",
     }
-    proxy = {
-      ...fakeProxy,
+    connector = {
+      ...fakeConnector,
       readFile: (path) => path == "madlib.json" ? good(jsonWithTwo) : good("{}"),
       writeFile: (path, content) => {
         if (path == "madlib.json") do {
@@ -202,7 +202,7 @@ test(
           true,
         ),
       ),
-    )(applyUpgrades(proxy, [UPGRADE_CANDIDATE, candidate2]))
+    )(applyUpgrades(connector, [UPGRADE_CANDIDATE, candidate2]))
   },
 )
 import Study from "Study"

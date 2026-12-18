@@ -18,7 +18,7 @@ import { Just, Nothing, fromMaybe } from "Maybe"
 import Wish from "Wish"
 import { bad, mapRej } from "Wish"
 
-import { baseProxy } from "@model/Connector"
+import { baseConnector } from "@model/Connector"
 import Dependency from "@model/Dependency"
 import Q from "@model/JsonPrint"
 import _List from "@model/List"
@@ -134,9 +134,9 @@ export parse = pipe(
       of(a)
   },
 )
-loadWithProxy :: Connector -> String -> Wish String MadlibDotJson
-export loadWithProxy = (proxy, path) => pipe(
-  proxy.readFile,
+loadWithConnector :: Connector -> String -> Wish String MadlibDotJson
+export loadWithConnector = (connector, path) => pipe(
+  connector.readFile,
   mapRej(always(`madlib.json file not found at path '${path}'`)),
   chain(parse),
   mapRej(
@@ -146,7 +146,7 @@ Error: `,
     ),
   ),
 )(path)
-export load = loadWithProxy(baseProxy)
+export load = loadWithConnector(baseConnector)
 export write = serializeWithWidth(80)
 hasDependency :: String -> MadlibDotJson -> Boolean
 export hasDependency = (dep, madjson) => pipe(

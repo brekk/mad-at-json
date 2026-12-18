@@ -129,16 +129,16 @@ renderGraphOutput = (mdj, lock) => {
   List.forEach(IO.putLine, where(renderResult) { #[lines, _] => lines })
 }
 render :: Connector -> Wish {} {}
-export render = (proxy) => {
+export render = (connector) => {
   loadMdj = pipe(
     map(Just),
     discardError(always(Nothing)),
-  )(MadlibDotJson.loadWithProxy(proxy, "madlib.json"))
+  )(MadlibDotJson.loadWithConnector(connector, "madlib.json"))
 
   loadLock = pipe(
     map(Just),
     discardError(always(Nothing)),
-  )(MadlibLock.load(proxy, Constants.LOCK_FILE_PATH))
+  )(MadlibLock.load(connector, Constants.LOCK_FILE_PATH))
 
   return chain(
     (maybeMdj) => map(

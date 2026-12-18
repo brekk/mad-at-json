@@ -48,8 +48,8 @@ export alias Connector = {
   writeBytes :: String -> ByteArray -> Wish IO.Error {},
   writeFile :: String -> String -> Wish IO.Error {},
 }
-baseProxy :: Connector
-export baseProxy = {
+baseConnector :: Connector
+export baseConnector = {
   put: IO.put,
   putLine: IO.putLine,
   readFile: File.read,
@@ -79,8 +79,8 @@ fakeGetBytes = (_) => Wish.good({ headers: [], status: Http.OK, body: ByteArray.
 binaryGoodUnit = (_, _) => Wish.good({})
 onKeyPressedFake :: (String -> {}) -> HandlerId
 onKeyPressedFake = (_) => (#- 0 -# :: HandlerId)
-fakeProxy :: Connector
-export fakeProxy = {
+fakeConnector :: Connector
+export fakeConnector = {
   put: (_) => {},
   putLine: (_) => {},
   readFile: (_) => Wish.bad(IO.UnknownError),
@@ -105,9 +105,9 @@ export fakeProxy = {
 }
 mightAppend :: Be String -> String -> {}
 mightAppend = (ref, s) => Might.run(Might.changeDrop((cur) => cur ++ s, ref))
-recordingProxy :: Be String -> Connector
-export recordingProxy = (ref) => (
-  { ...fakeProxy, put: mightAppend(ref), putLine: (s) => mightAppend(ref, s ++ "\n") }
+recordingConnector :: Be String -> Connector
+export recordingConnector = (ref) => (
+  { ...fakeConnector, put: mightAppend(ref), putLine: (s) => mightAppend(ref, s ++ "\n") }
 )
 
 // usage: ref = Might.run(Might.mightBe("")); read with Might.run(Might.grab(ref))

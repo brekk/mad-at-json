@@ -123,7 +123,7 @@ pickForConflict :: Connector
   -> List String
   -> String
   -> Wish {} VersionChoice
-pickForConflict = (proxy, rootLabel, packages, rootDeps, conflictedName) => {
+pickForConflict = (connector, rootLabel, packages, rootDeps, conflictedName) => {
   choices = versionChoices(conflictedName, packages)
   options = map(
     (vc) => #[
@@ -156,17 +156,17 @@ pickForConflict = (proxy, rootLabel, packages, rootDeps, conflictedName) => {
 
   render = () => {
     if (renderedLines > 0) {
-      proxy.put(Terminal.moveCursorUp(renderedLines))
+      connector.put(Terminal.moveCursorUp(renderedLines))
     } else do {
       return {}
     }
 
 
-    proxy.put(Terminal.clearToEndOfScreen({}))
-    proxy.putLine("")
-    proxy.putLine("  " ++ Color.yellow("!") ++ " Conflict: " ++ Color.bold(conflictedName))
-    proxy.putLine("  Select the version to persist in madlib.lock:")
-    proxy.putLine("")
+    connector.put(Terminal.clearToEndOfScreen({}))
+    connector.putLine("")
+    connector.putLine("  " ++ Color.yellow("!") ++ " Conflict: " ++ Color.bold(conflictedName))
+    connector.putLine("  Select the version to persist in madlib.lock:")
+    connector.putLine("")
     List.reduce(
       (idx, opt) => {
         #[choice, chains] = opt
@@ -174,9 +174,9 @@ pickForConflict = (proxy, rootLabel, packages, rootDeps, conflictedName) => {
         marker = isSelected ? Color.bold(Color.green(">")) : " "
         version = choiceVersion(choice)
         versionStr = isSelected ? Color.bold(Color.green(version)) : version
-        proxy.putLine("    " ++ marker ++ " " ++ versionStr ++ "  " ++ choiceUrl(choice))
+        connector.putLine("    " ++ marker ++ " " ++ versionStr ++ "  " ++ choiceUrl(choice))
         List.forEach(
-          (path) => proxy.putLine(
+          (path) => connector.putLine(
             "        " ++ ConflictAnalysis.pathToChainString(packages, rootLabel, path),
           ),
           chains,
@@ -186,8 +186,8 @@ pickForConflict = (proxy, rootLabel, packages, rootDeps, conflictedName) => {
       0,
       options,
     )
-    proxy.putLine("")
-    proxy.putLine("  ↑/↓ navigate · Enter confirm · Ctrl-C cancel")
+    connector.putLine("")
+    connector.putLine("  ↑/↓ navigate · Enter confirm · Ctrl-C cancel")
     renderedLines := totalMenuLines
   }
 
@@ -284,7 +284,7 @@ staleResolution = (name, resolution, choices) => {
       ++ "@VERSION",
   )
 }
-resolveNameWithProxy :: Connector
+resolveNameWithconnector :: Connector
   -> Options
   -> String
   -> List String
@@ -293,8 +293,8 @@ resolveNameWithProxy :: Connector
   -> MadlibLock
   -> String
   -> Wish String MadlibLock
-resolveNameWithProxy = (
-  proxy,
+resolveNameWithconnector = (
+  connector,
   options,
   rootLabel,
   rootDeps,
@@ -363,7 +363,7 @@ resolveNameWithProxy = (
               }
               : options.interactive
                 ? pipe(
-                  pickForConflict(proxy, rootLabel, originalPackages, rootDeps),
+                  pickForConflict(connector, rootLabel, originalPackages, rootDeps),
                   mapRej(always("Conflict resolution was cancelled")),
                   map((choice) => applyChoice(name, Exact, choice, lock)),
                 )(name)
@@ -422,7 +422,14 @@ export run = (config, options, madlibDotJson, lock) => {
       }
       : pipe(
         List.reduceM(
-          resolveNameWithProxy(config, options, rootLabel, rootDeps, originalPackages, overrides),
+          resolveNameWithconnector(
+            config,
+            options,
+            rootLabel,
+            rootDeps,
+            originalPackages,
+            overrides,
+          ),
           startingLock,
         ),
         map(MadlibLock.normalizeDependencies(originalPackages)),

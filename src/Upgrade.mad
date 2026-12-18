@@ -242,7 +242,7 @@ buildCandidates = (connector, lock) => pipe(
 )(lock.packages)
 filterRootCandidates :: Connector -> List UpgradeCandidate -> Wish {} (List UpgradeCandidate)
 filterRootCandidates = (connector, candidates) => pipe(
-  MadlibDotJson.loadWithProxy(connector),
+  MadlibDotJson.loadWithConnector(connector),
   map(onlyRoots($, candidates)),
   discardError(always(candidates)),
 )("madlib.json")
@@ -329,7 +329,7 @@ selectAll = (connector, candidates) => map(
 
 updateJson :: Connector -> List UpgradeCandidate -> Wish {} {}
 export updateJson = (connector, selected) => pipe(
-  MadlibDotJson.loadWithProxy(connector),
+  MadlibDotJson.loadWithConnector(connector),
   mapRej(always({})),
   map(upgradeJson(selected)),
   chain(

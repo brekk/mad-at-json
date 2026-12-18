@@ -5,8 +5,8 @@ import {} from "Json"
 import { ErrorWithMessage, assertEquals, test } from "Test"
 import { bad, bichain, good } from "Wish"
 
-import { fakeProxy } from "@model/Connector"
-// import { VL.loadWithProxy, VL.parse } from "@model/VersionDotLock"
+import { fakeConnector } from "@model/Connector"
+// import { VL.loadWithConnector, VL.parse } from "@model/VersionDotLock"
 
 import VL from "@model/VersionDotLock"
 
@@ -50,7 +50,7 @@ BAD_VERSION_DOT_LOCK = `{
     "apiInterfaces": {}
   }
 }`
-DEFAULT_CONFIG = { ...fakeProxy, readFile: always(good(VERSION_DOT_LOCK)) }
+DEFAULT_CONFIG = { ...fakeConnector, readFile: always(good(VERSION_DOT_LOCK)) }
 test(
   "VL.parse - success",
   (_) => {
@@ -157,7 +157,7 @@ test(
     }
 
     return pipe(
-      VL.loadWithProxy(DEFAULT_CONFIG),
+      VL.loadWithConnector(DEFAULT_CONFIG),
       bichain(always(bad(ErrorWithMessage("Parse should be success"))), assertEquals($, expected)),
     )("version.lock")
   },
@@ -185,7 +185,7 @@ fullApi = {
 }
 emptyLock = { buildHash: "b", versionHash: "v", jsApi: emptyApi, llvmApi: emptyApi }
 fullLock = { buildHash: "b", versionHash: "v", jsApi: fullApi, llvmApi: emptyApi }
-fileProxy = (text) => ({ ...fakeProxy, readFile: (_) => Wish.good(text) })
+fileConnector = (text) => ({ ...fakeConnector, readFile: (_) => Wish.good(text) })
 failWith = (k) => Wish.mapRej((_) => Test.Error(k))
 failGood = map((_) => {})
 Study.asyncFail(
@@ -198,18 +198,18 @@ Study.asyncFail(
 )
 Study.asyncFail(
   pipe(
-    VL.loadWithProxy(fakeProxy),
+    VL.loadWithConnector(fakeConnector),
     failGood,
   ),
-  "VL.loadWithProxy not found",
+  "VL.loadWithConnector not found",
   [#["./version.lock", "version.lock file not found at path './version.lock'"]],
 )
 Study.asyncFail(
   pipe(
-    VL.loadWithProxy(fileProxy("{}")),
+    VL.loadWithConnector(fileConnector("{}")),
     failGood,
   ),
-  "VL.loadWithProxy malformed",
+  "VL.loadWithConnector malformed",
   [#["./version.lock", "version.lock file at path './version.lock' is malformed"]],
 )
 
@@ -229,10 +229,10 @@ Study.asyncReport(
 
 Study.asyncReport(
   pipe(
-    VL.loadWithProxy(fileProxy(VL.write(fullLock))),
-    failWith("VL.loadWithProxy"),
+    VL.loadWithConnector(fileConnector(VL.write(fullLock))),
+    failWith("VL.loadWithConnector"),
   ),
-  "VL.loadWithProxy",
+  "VL.loadWithConnector",
   [#["./version.lock", fullLock]],
 )
 

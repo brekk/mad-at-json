@@ -32,7 +32,7 @@ resultLabel = where {
     formatDownloadFailure(failure)
 }
 localExists = (path) => String.startsWith(".module_cache/", path) ? good(true) : bad({})
-fakeProxy = { ...Connector.fakeProxy, readFile: (_) => good(""), exists: localExists }
+fakeConnector = { ...Connector.fakeConnector, readFile: (_) => good(""), exists: localExists }
 test(
   "downloadIfNotCached - valid cache is reused",
   (_) => {
@@ -42,7 +42,7 @@ test(
       map(resultLabel),
       mapRej(always(ErrorWithMessage("download failed"))),
       chain(assertEquals($, "cache")),
-    )(downloadIfNotCached(fakeProxy, (_, _) => {}, dep))
+    )(downloadIfNotCached(fakeConnector, (_, _) => {}, dep))
   },
 )
 test(
@@ -52,7 +52,7 @@ test(
     cacheReady = false
 
     config = {
-      ...fakeProxy,
+      ...fakeConnector,
       readFile: (_) => good(""),
       exists: (path) => {
         cacheManifest = `.module_cache/${dep.sanitizedUrl}/madlib.json`
@@ -82,7 +82,7 @@ test(
     cacheReady = false
 
     config = {
-      ...fakeProxy,
+      ...fakeConnector,
       readDir: (_) => good(["pkg"]),
       exists: (path) => {
         cacheManifest = `.module_cache/${dep.sanitizedUrl}/madlib.json`
@@ -112,7 +112,7 @@ test(
     dep = Dependency.create("http://repo.com/bad-package.zip")
 
     config = {
-      ...fakeProxy,
+      ...fakeConnector,
       readDir: (_) => good(["a", "b"]),
       exists: (path) => {
         cacheManifest = `.module_cache/${dep.sanitizedUrl}/madlib.json`

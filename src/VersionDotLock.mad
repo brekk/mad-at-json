@@ -11,7 +11,7 @@ import List from "List"
 import { Just, Nothing } from "Maybe"
 import { bad, bichain, mapRej } from "Wish"
 
-import { baseProxy } from "@model/Connector"
+import { baseConnector } from "@model/Connector"
 import Q from "@model/JsonPrint"
 import _List from "@model/List"
 import Log from "@model/Log"
@@ -83,8 +83,8 @@ export parse = pipe(
       of(a)
   },
 )
-loadWithProxy :: Connector -> String -> Wish String VersionDotLock
-export loadWithProxy = (config, path) => pipe(
+loadWithConnector :: Connector -> String -> Wish String VersionDotLock
+export loadWithConnector = (config, path) => pipe(
   config.readFile,
   bichain(
     always(bad(`version.lock file not found at path '${path}'`)),
@@ -94,7 +94,7 @@ export loadWithProxy = (config, path) => pipe(
     ),
   ),
 )(path)
-export load = loadWithProxy(baseProxy)
+export load = loadWithConnector(baseConnector)
 sortifyFields = (orig, ref, x) => {
   Log.env.versionDotLock("huh", orig)
   xsort = _List.makeSorterByPattern(FIELDS_IN_ORDER)

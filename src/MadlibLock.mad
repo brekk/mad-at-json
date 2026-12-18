@@ -116,8 +116,8 @@ serialize = (lock) => pipe(
 // ---- File I/O ---------------------------------------------------------------
 
 load :: Connector -> String -> Wish String MadlibLock
-export load = (proxy, path) => pipe(
-  proxy.readFile,
+export load = (connector, path) => pipe(
+  connector.readFile,
   mapRej(always(`Lock file not found at '${path}'`)),
   chain(
     pipe(
@@ -133,7 +133,7 @@ export load = (proxy, path) => pipe(
   ),
 )(path)
 write :: Connector -> String -> MadlibLock -> Wish IO.Error {}
-export write = (proxy, path, lock) => proxy.writeFile(path, serialize(lock))
+export write = (connector, path, lock) => connector.writeFile(path, serialize(lock))
 // After conflict resolution some URLs are pruned from the packages dict.
 // Rewrite every remaining entry's `dependencies` so that pruned URLs are
 // replaced by the URL of the surviving entry with the same package name.

@@ -90,60 +90,63 @@ export downloadErrorMessage = (dependency, failure) => `Package from '${
   dependency.url
 }' failed to be downloaded: ${formatDownloadFailure(failure)}`
 removeIfExists :: Connector -> String -> Wish {} {}
-removeIfExists = (proxy, path) => pipe(
-  proxy.exists,
-  bichain(always(of({})), () => discardError(always({}), proxy.remove(path, { recursive: true }))),
+removeIfExists = (connector, path) => pipe(
+  connector.exists,
+  bichain(
+    always(of({})),
+    () => discardError(always({}), connector.remove(path, { recursive: true })),
+  ),
 )(path)
 validateCacheEntry :: Connector -> Dependency -> Wish DownloadFailure {}
-validateCacheEntry = (proxy, dependency) => pipe(
+validateCacheEntry = (connector, dependency) => pipe(
   cachePath,
   madlibJsonPath,
-  proxy.exists,
+  connector.exists,
   map(always({})),
   mapRej(always(CacheValidationFailure(cachePath(dependency)))),
 )(dependency)
 validateGlobalCacheEntry :: Connector -> Dependency -> Wish {} {}
-validateGlobalCacheEntry = (proxy, dependency) => pipe(
+validateGlobalCacheEntry = (connector, dependency) => pipe(
   globalCachePath,
   madlibJsonPath,
-  proxy.exists,
+  connector.exists,
   map(always({})),
   mapRej(always({})),
 )(dependency)
 copyFromGlobalToProject :: Connector -> Dependency -> Wish {} DownloadResult
-copyFromGlobalToProject = (proxy, dependency) => pipe(
+copyFromGlobalToProject = (connector, dependency) => pipe(
   mapRej(always(LocalCopyFailure(cachePath(dependency)))),
   chain(
     (_) => pipe(
       mapRej(always(LocalCopyFailure(globalCachePath(dependency)))),
     )(
-      proxy.copy(
+      connector.copy(
         globalCachePath(dependency),
         cachePath(dependency),
         { recursive: true, overwrite: true, exclude: [] },
       ),
     ),
   ),
-  chain((_) => validateCacheEntry(proxy, dependency)),
+  chain((_) => validateCacheEntry(connector, dependency)),
   andDo(of(Downloaded(dependency, FromCache))),
   discardError((failure) => DownloadError(dependency, failure)),
-)(removeIfExists(proxy, cachePath(dependency)))
+)(removeIfExists(connector, cachePath(dependency)))
 populateGlobalCache :: Connector -> Dependency -> Wish {} {}
-populateGlobalCache = (proxy, dependency) => pipe(
+populateGlobalCache = (connector, dependency) => pipe(
   chain(
-    (_) => proxy.copy(
+    (_) => connector.copy(
       cachePath(dependency),
       globalCachePath(dependency),
       { recursive: true, overwrite: true, exclude: [] },
     ),
   ),
   discardError(always({})),
-)(proxy.createDir(globalCacheBase({}), { recursive: true }))
+)(connector.createDir(globalCacheBase({}), { recursive: true }))
 getPackageData :: Connector
   -> (Integer -> Integer -> {})
   -> String
   -> Wish DownloadFailure ByteArray
-getPackageData = (proxy, onProgress, url) => pipe(
+getPackageData = (connector, onProgress, url) => pipe(
   mapRej(formatHttpError),
   chain(
     (response) => response.status == OK
@@ -157,7 +160,7 @@ getPackageData = (proxy, onProgress, url) => pipe(
           getHeader("Location"),
           where {
             [Header(_, redirectUrl), ..._] =>
-              getPackageData(proxy, onProgress, redirectUrl)
+              getPackageData(connector, onProgress, redirectUrl)
 
             _ =>
               bad(RedirectMissingLocation(url))
@@ -165,14 +168,14 @@ getPackageData = (proxy, onProgress, url) => pipe(
         )(response)
         : bad(HttpStatusFailure(response.status)),
   ),
-)(proxy.getBytesWithProgress(url, onProgress))
+)(connector.getBytesWithProgress(url, onProgress))
 saveArchive :: Connector -> Dependency -> ByteArray -> Wish DownloadFailure {}
-saveArchive = (proxy, dependency, data) => pipe(
-  proxy.writeBytes(archivePath(dependency)),
+saveArchive = (connector, dependency, data) => pipe(
+  connector.writeBytes(archivePath(dependency)),
   mapRej(always(ArchiveWriteFailure(archivePath(dependency)))),
 )(data)
 promoteExtractedRoot :: Connector -> Dependency -> String -> Wish DownloadFailure {}
-promoteExtractedRoot = (proxy, dependency, extractedRoot) => pipe(
+promoteExtractedRoot = (connector, dependency, extractedRoot) => pipe(
   mapRej(always(InvalidArchiveShape(`could not clean '${cachePath(dependency)}'`))),
   chain(
     (_) => pipe(
@@ -181,11 +184,11 @@ promoteExtractedRoot = (proxy, dependency, extractedRoot) => pipe(
           InvalidArchiveShape(`could not promote '${extractedRoot}' to '${cachePath(dependency)}'`),
         ),
       ),
-    )(proxy.rename(extractedRoot, cachePath(dependency))),
+    )(connector.rename(extractedRoot, cachePath(dependency))),
   ),
-)(removeIfExists(proxy, cachePath(dependency)))
+)(removeIfExists(connector, cachePath(dependency)))
 normalizeExtractedArchive :: Connector -> Dependency -> Wish DownloadFailure {}
-normalizeExtractedArchive = (proxy, dependency) => {
+normalizeExtractedArchive = (connector, dependency) => {
   root = extractPath(dependency)
   promoteSingleEntry = (entry) => {
     child = FilePath.joinPath([root, entry])
@@ -193,14 +196,14 @@ normalizeExtractedArchive = (proxy, dependency) => {
       bichain(always(of(false)), always(of(true))),
       chain(
         (hasManifest) => hasManifest
-          ? promoteExtractedRoot(proxy, dependency, child)
+          ? promoteExtractedRoot(connector, dependency, child)
           : bad(
             InvalidArchiveShape(
               "expected madlib.json at archive root or in the single top-level directory",
             ),
           ),
       ),
-    )(proxy.exists(madlibJsonPath(child)))
+    )(connector.exists(madlibJsonPath(child)))
   }
 
   return pipe(
@@ -221,67 +224,67 @@ normalizeExtractedArchive = (proxy, dependency) => {
                 )
             },
           ),
-        )(proxy.readDir(root)),
+        )(connector.readDir(root)),
       ),
-      always(promoteExtractedRoot(proxy, dependency, root)),
+      always(promoteExtractedRoot(connector, dependency, root)),
     ),
-  )(proxy.exists(madlibJsonPath(root)))
+  )(connector.exists(madlibJsonPath(root)))
 }
 extractArchive :: Connector -> Dependency -> Wish DownloadFailure {}
-extractArchive = (proxy, dependency) => pipe(
+extractArchive = (connector, dependency) => pipe(
   mapRej(always(ArchiveExtractFailure(extractPath(dependency)))),
   chain(
     (_) => pipe(
       mapRej(always(ArchiveExtractFailure(extractPath(dependency)))),
-    )(proxy.createDir(extractPath(dependency), { recursive: true })),
+    )(connector.createDir(extractPath(dependency), { recursive: true })),
   ),
   chain(
     (_) => pipe(
       mapRej(always(ArchiveExtractFailure(extractPath(dependency)))),
-    )(proxy.unzip(archivePath(dependency), extractPath(dependency))),
+    )(connector.unzip(archivePath(dependency), extractPath(dependency))),
   ),
-  chain((_) => normalizeExtractedArchive(proxy, dependency)),
-  chain((_) => validateCacheEntry(proxy, dependency)),
+  chain((_) => normalizeExtractedArchive(connector, dependency)),
+  chain((_) => validateCacheEntry(connector, dependency)),
   chain(
     (_) => pipe(
       mapRej(always(ArchiveWriteFailure(archivePath(dependency)))),
-    )(removeIfExists(proxy, archivePath(dependency))),
+    )(removeIfExists(connector, archivePath(dependency))),
   ),
   chain(
     (_) => pipe(
       mapRej(always(ArchiveExtractFailure(extractPath(dependency)))),
-    )(removeIfExists(proxy, extractPath(dependency))),
+    )(removeIfExists(connector, extractPath(dependency))),
   ),
-)(removeIfExists(proxy, extractPath(dependency)))
+)(removeIfExists(connector, extractPath(dependency)))
 downloadPackageWithHttp :: Connector
   -> (Integer -> Integer -> {})
   -> Dependency
   -> String
   -> Wish {} DownloadResult
-downloadPackageWithHttp = (proxy, onProgress, dependency, url) => pipe(
+downloadPackageWithHttp = (connector, onProgress, dependency, url) => pipe(
   mapRej(always(ArchiveWriteFailure(archivePath(dependency)))),
   chain(
     (_) => pipe(
       mapRej(always(ArchiveExtractFailure(extractPath(dependency)))),
-    )(removeIfExists(proxy, extractPath(dependency))),
+    )(removeIfExists(connector, extractPath(dependency))),
   ),
-  chain((_) => getPackageData(proxy, onProgress, url)),
-  chain(saveArchive(proxy, dependency)),
-  andDo(extractArchive(proxy, dependency)),
+  chain((_) => getPackageData(connector, onProgress, url)),
+  chain(saveArchive(connector, dependency)),
+  andDo(extractArchive(connector, dependency)),
   andDo(of(Downloaded(dependency, FromRemote))),
   chainRej(
     (failure) => pipe(
-      andDo(removeIfExists(proxy, extractPath(dependency))),
+      andDo(removeIfExists(connector, extractPath(dependency))),
       andDo(of(DownloadError(dependency, failure))),
-    )(removeIfExists(proxy, archivePath(dependency))),
+    )(removeIfExists(connector, archivePath(dependency))),
   ),
-)(removeIfExists(proxy, archivePath(dependency)))
+)(removeIfExists(connector, archivePath(dependency)))
 copyLocalPackage :: Connector -> Dependency -> String -> Wish {} DownloadResult
-copyLocalPackage = (proxy, dependency, uri) => pipe(
+copyLocalPackage = (connector, dependency, uri) => pipe(
   String.drop(7),
   (path) => pipe(
     (p) => FilePath.joinPath([p, "madlib.json"]),
-    proxy.exists,
+    connector.exists,
     mapRej(always(LocalCopyFailure(path))),
     chain((exists) => exists ? of(path) : bad(LocalCopyFailure(path))),
   )(path),
@@ -292,7 +295,7 @@ copyLocalPackage = (proxy, dependency, uri) => pipe(
         (_) => pipe(
           mapRej(always(LocalCopyFailure(path))),
         )(
-          proxy.copy(
+          connector.copy(
             path,
             cachePath(dependency),
             {
@@ -303,44 +306,44 @@ copyLocalPackage = (proxy, dependency, uri) => pipe(
           ),
         ),
       ),
-      chain((_) => validateCacheEntry(proxy, dependency)),
-    )(removeIfExists(proxy, cachePath(dependency))),
+      chain((_) => validateCacheEntry(connector, dependency)),
+    )(removeIfExists(connector, cachePath(dependency))),
   ),
   andDo(of(Downloaded(dependency, FromRemote))),
   discardError((failure) => DownloadError(dependency, failure)),
 )(uri)
 downloadPackage :: Connector -> (Integer -> Integer -> {}) -> Dependency -> Wish {} DownloadResult
-downloadPackage = (proxy, onProgress, dependency) => pipe(
+downloadPackage = (connector, onProgress, dependency) => pipe(
   .url,
   ifElse(
     String.startsWith("file://"),
-    copyLocalPackage(proxy, dependency),
-    downloadPackageWithHttp(proxy, onProgress, dependency),
+    copyLocalPackage(connector, dependency),
+    downloadPackageWithHttp(connector, onProgress, dependency),
   ),
 )(dependency)
 downloadIfNotCached :: Connector
   -> (Integer -> Integer -> {})
   -> Dependency
   -> Wish {} DownloadResult
-export downloadIfNotCached = (proxy, onProgress, dependency) => pipe(
+export downloadIfNotCached = (connector, onProgress, dependency) => pipe(
   bichain(
     (_) => pipe(
       bichain(
         (_) => pipe(
-          andDo(downloadPackage(proxy, onProgress, dependency)),
+          andDo(downloadPackage(connector, onProgress, dependency)),
           chain(
             (result) => where(result) {
               Downloaded(d, _) =>
-                andDo(of(Downloaded(d, FromRemote)), populateGlobalCache(proxy, d))
+                andDo(of(Downloaded(d, FromRemote)), populateGlobalCache(connector, d))
 
               DownloadError(_, _) =>
                 of(result)
             },
           ),
-        )(removeIfExists(proxy, cachePath(dependency))),
-        (_) => copyFromGlobalToProject(proxy, dependency),
+        )(removeIfExists(connector, cachePath(dependency))),
+        (_) => copyFromGlobalToProject(connector, dependency),
       ),
-    )(validateGlobalCacheEntry(proxy, dependency)),
+    )(validateGlobalCacheEntry(connector, dependency)),
     always(of(Downloaded(dependency, FromCache))),
   ),
-)(validateCacheEntry(proxy, dependency))
+)(validateCacheEntry(connector, dependency))

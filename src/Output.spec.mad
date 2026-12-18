@@ -1,0 +1,54 @@
+import type { Be, Might } from "might"
+
+import type { Connector } from "@model/Connector"
+
+import Might from "might"
+import Study from "study"
+
+import { fakeConnector } from "@model/Connector"
+import Output from "@model/Output"
+
+
+
+append :: Be (List String) -> String -> {}
+append = (ref, line) => Might.run(Might.changeDrop((cur) => [...cur, line], ref))
+recordingConnector :: Be (List String) -> Connector
+recordingConnector = (ref) => ({ ...fakeConnector, put: append(ref), putLine: append(ref) })
+// run a Might against a fresh recorder, then read what it wrote
+recorded :: (Connector -> Might {}) -> List String
+recorded = (f) => {
+  ref = Might.run(Might.mightBe([]))
+  return Might.run(chain((_) => Might.grab(ref), f(recordingConnector(ref))))
+}
+// same, but through the Wish edge
+sayRecorded = (lines) => {
+  ref = Might.run(Might.mightBe([]))
+  return chain((_) => Might.toWish(Might.grab(ref)), Output.say(recordingConnector(ref), lines))
+}
+// build the Might but never run it
+builtOnly :: List String -> List String
+builtOnly = (lines) => {
+  ref = Might.run(Might.mightBe([]))
+  built = Output.writeLines(recordingConnector(ref), lines)
+  return Might.run(Might.grab(ref))
+}
+wrapped = (prefix, fn, subtitle, cases) => pipe(
+  mappend(`${prefix}: `),
+  Study.report(fn, $, cases),
+)(subtitle)
+writeLinesWrap = wrapped("writeLines", (lines) => recorded((c) => Output.writeLines(c, lines)))
+writeLinesWrap("writes each line, in order", [#[["a", "b", "c"], ["a", "b", "c"]]])
+writeLinesWrap("single line", [#[["only"], ["only"]]])
+writeLinesWrap("empty writes nothing", [#[[], []]])
+writeLinesWrap("empty strings are still written", [#[["", "x", ""], ["", "x", ""]]])
+Study.report(builtOnly, "writeLines: constructing the Might writes nothing", [#[["a", "b"], []]])
+Study.report(
+  (n) => Might.run(Output.suspend((_) => n + 1)),
+  "suspend: runs the thunk when the Might is run",
+  [#[1, 2], #[41, 42]],
+)
+Study.asyncReport(
+  sayRecorded,
+  "say: forking the Wish writes the lines in order",
+  [#[["a", "b"], ["a", "b"]], #[[], []]],
+)

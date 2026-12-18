@@ -8,7 +8,7 @@ import { bad, bichain, good, mapRej } from "Wish"
 
 import { pruneConflict, versionChoices } from "@model/ConflictResolver"
 import ConflictResolver from "@model/ConflictResolver"
-import { fakeProxy } from "@model/Connector"
+import { fakeConnector } from "@model/Connector"
 import { Exact, LatestPatch } from "@model/MadlibLock"
 import { AnyVersion, Version } from "@model/Version"
 
@@ -140,7 +140,7 @@ test(
     return pipe(
       mapRej(always(ErrorWithMessage("run failed"))),
       chain((lock) => assertEquals(Dictionary.length(lock.packages), 1)),
-    )(ConflictResolver.run(fakeProxy, DEFAULT_OPTIONS, FOO_MADLIB_JSON, noConflictLock))
+    )(ConflictResolver.run(fakeConnector, DEFAULT_OPTIONS, FOO_MADLIB_JSON, noConflictLock))
   },
 )
 test(
@@ -150,7 +150,7 @@ test(
       (_) => good({}),
       (_) => bad(ErrorWithMessage("expected run to fail for non-TTY with conflicts")),
     ),
-  )(ConflictResolver.run(fakeProxy, DEFAULT_OPTIONS, FOO_MADLIB_JSON, FOO_LOCK)),
+  )(ConflictResolver.run(fakeConnector, DEFAULT_OPTIONS, FOO_MADLIB_JSON, FOO_LOCK)),
 )
 test(
   "run - non-TTY with conflicts error message mentions conflicts",
@@ -159,7 +159,7 @@ test(
       (msg) => assertEquals(String.contains("conflict", String.toLower(msg)), true),
       (_) => bad(ErrorWithMessage("expected run to fail for non-TTY with conflicts")),
     ),
-  )(ConflictResolver.run(fakeProxy, DEFAULT_OPTIONS, FOO_MADLIB_JSON, FOO_LOCK)),
+  )(ConflictResolver.run(fakeConnector, DEFAULT_OPTIONS, FOO_MADLIB_JSON, FOO_LOCK)),
 )
 // ---- persistent policy ------------------------------------------------------
 
@@ -186,7 +186,7 @@ test(
         Just({ strategy: LatestPatch, version: "1.2.6", url: PATCH_V6_URL }),
       ),
     ),
-  )(ConflictResolver.run(fakeProxy, DEFAULT_OPTIONS, FOO_MADLIB_JSON, PATCH_LOCK)),
+  )(ConflictResolver.run(fakeConnector, DEFAULT_OPTIONS, FOO_MADLIB_JSON, PATCH_LOCK)),
 )
 test(
   "run - explicit selection overrides automatic latest patch",
@@ -200,7 +200,7 @@ test(
     ),
   )(
     ConflictResolver.run(
-      fakeProxy,
+      fakeConnector,
       { interactive: false, overrides: [{ name: "patchy", version: "1.2.3" }] },
       FOO_MADLIB_JSON,
       PATCH_LOCK,
@@ -219,7 +219,7 @@ test(
     return pipe(
       mapRej(always(ErrorWithMessage("saved exact resolution failed"))),
       chain((lock) => assertEquals(Dictionary.includes(PATCH_V6_URL, lock.packages), false)),
-    )(ConflictResolver.run(fakeProxy, DEFAULT_OPTIONS, FOO_MADLIB_JSON, pinned))
+    )(ConflictResolver.run(fakeConnector, DEFAULT_OPTIONS, FOO_MADLIB_JSON, pinned))
   },
 )
 test(
@@ -239,7 +239,7 @@ test(
           Just({ strategy: LatestPatch, version: "1.2.6", url: PATCH_V6_URL }),
         ),
       ),
-    )(ConflictResolver.run(fakeProxy, DEFAULT_OPTIONS, FOO_MADLIB_JSON, previous))
+    )(ConflictResolver.run(fakeConnector, DEFAULT_OPTIONS, FOO_MADLIB_JSON, previous))
   },
 )
 test(
@@ -256,7 +256,7 @@ test(
         (message) => assertEquals(String.contains("stale", String.toLower(message)), true),
         (_) => bad(ErrorWithMessage("expected stale resolution to fail")),
       ),
-    )(ConflictResolver.run(fakeProxy, DEFAULT_OPTIONS, FOO_MADLIB_JSON, stale))
+    )(ConflictResolver.run(fakeConnector, DEFAULT_OPTIONS, FOO_MADLIB_JSON, stale))
   },
 )
 test(
@@ -268,7 +268,7 @@ test(
     ),
   )(
     ConflictResolver.run(
-      fakeProxy,
+      fakeConnector,
       { interactive: true, overrides: [] },
       FOO_MADLIB_JSON,
       FOO_LOCK,

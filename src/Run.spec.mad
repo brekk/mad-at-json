@@ -6,7 +6,7 @@ import String from "String"
 import { ErrorWithMessage, assertEquals, test } from "Test"
 import { bad, bichain, good, mapRej } from "Wish"
 
-import { fakeProxy } from "@model/Connector"
+import { fakeConnector } from "@model/Connector"
 import { run } from "@model/Run"
 import { sanitizeUrl } from "@model/URL"
 
@@ -76,14 +76,14 @@ test(
   "run - succeeds when no madlib.json exists",
   (_) => pipe(
     mapRej(always(ErrorWithMessage("run should not fail when madlib.json is absent"))),
-  )(run(DEFAULT_OPTIONS, fakeProxy)),
+  )(run(DEFAULT_OPTIONS, fakeConnector)),
 )
 test(
   "run - writes lock file after install with no dependencies",
   (_) => {
     lockContent = ""
-    proxy = {
-      ...fakeProxy,
+    connector = {
+      ...fakeConnector,
       readFile: (path) => path == "madlib.json"
         ? good(EMPTY_MADLIB_DOT_JSON)
         : bad(IO.UnknownError),
@@ -98,15 +98,15 @@ test(
     return pipe(
       mapRej(always(ErrorWithMessage("run failed"))),
       chain((_) => assertEquals(String.contains(`"lockfileVersion"`, lockContent), true)),
-    )(run(DEFAULT_OPTIONS, proxy))
+    )(run(DEFAULT_OPTIONS, connector))
   },
 )
 test(
   "run - lock file written contains packages field when no dependencies",
   (_) => {
     lockContent = ""
-    proxy = {
-      ...fakeProxy,
+    connector = {
+      ...fakeConnector,
       readFile: (path) => path == "madlib.json"
         ? good(EMPTY_MADLIB_DOT_JSON)
         : bad(IO.UnknownError),
@@ -121,7 +121,7 @@ test(
     return pipe(
       mapRej(always(ErrorWithMessage("run failed"))),
       chain((_) => assertEquals(String.contains(`"packages"`, lockContent), true)),
-    )(run(DEFAULT_OPTIONS, proxy))
+    )(run(DEFAULT_OPTIONS, connector))
   },
 )
 // ---- run - fresh install from warm cache ------------------------------------
@@ -130,8 +130,8 @@ test(
   "run - copies package to madlib_modules when cache is warm",
   (_) => {
     copyCalled = false
-    proxy = {
-      ...fakeProxy,
+    connector = {
+      ...fakeConnector,
       readFile: (path) => path == "madlib.json"
         ? good(LOCAL_MADLIB_DOT_JSON)
         : path == DEP_CACHE_MANIFEST ? good(DEP_MADLIB_DOT_JSON) : bad(IO.UnknownError),
@@ -149,15 +149,15 @@ test(
     return pipe(
       mapRej(always(ErrorWithMessage("run failed"))),
       chain((_) => assertEquals(copyCalled, true)),
-    )(run(DEFAULT_OPTIONS, proxy))
+    )(run(DEFAULT_OPTIONS, connector))
   },
 )
 test(
   "run - writes package name into lock file after fresh install",
   (_) => {
     lockContent = ""
-    proxy = {
-      ...fakeProxy,
+    connector = {
+      ...fakeConnector,
       readFile: (path) => path == "madlib.json"
         ? good(LOCAL_MADLIB_DOT_JSON)
         : path == DEP_CACHE_MANIFEST ? good(DEP_MADLIB_DOT_JSON) : bad(IO.UnknownError),
@@ -177,15 +177,15 @@ test(
     return pipe(
       mapRej(always(ErrorWithMessage("run failed"))),
       chain((_) => assertEquals(String.contains(`"TestPkg"`, lockContent), true)),
-    )(run(DEFAULT_OPTIONS, proxy))
+    )(run(DEFAULT_OPTIONS, connector))
   },
 )
 test(
   "run - writes dep URL as key in lock file after fresh install",
   (_) => {
     lockContent = ""
-    proxy = {
-      ...fakeProxy,
+    connector = {
+      ...fakeConnector,
       readFile: (path) => path == "madlib.json"
         ? good(LOCAL_MADLIB_DOT_JSON)
         : path == DEP_CACHE_MANIFEST ? good(DEP_MADLIB_DOT_JSON) : bad(IO.UnknownError),
@@ -205,7 +205,7 @@ test(
     return pipe(
       mapRej(always(ErrorWithMessage("run failed"))),
       chain((_) => assertEquals(String.contains(DEP_URL, lockContent), true)),
-    )(run(DEFAULT_OPTIONS, proxy))
+    )(run(DEFAULT_OPTIONS, connector))
   },
 )
 // ---- run - delta install (package already on disk) --------------------------
@@ -214,8 +214,8 @@ test(
   "run - does not copy package that is already on disk (delta install)",
   (_) => {
     copyCalled = false
-    proxy = {
-      ...fakeProxy,
+    connector = {
+      ...fakeConnector,
       readFile: (path) => path == "./madlib.lock"
         ? good(DEP_LOCK_JSON)
         : path == "madlib.json"
@@ -230,15 +230,15 @@ test(
     return pipe(
       mapRej(always(ErrorWithMessage("run failed"))),
       chain((_) => assertEquals(copyCalled, false)),
-    )(run(DEFAULT_OPTIONS, proxy))
+    )(run(DEFAULT_OPTIONS, connector))
   },
 )
 test(
   "run - lock file still contains existing entry after delta install",
   (_) => {
     lockContent = ""
-    proxy = {
-      ...fakeProxy,
+    connector = {
+      ...fakeConnector,
       readFile: (path) => path == "./madlib.lock"
         ? good(DEP_LOCK_JSON)
         : path == "madlib.json"
@@ -256,15 +256,15 @@ test(
     return pipe(
       mapRej(always(ErrorWithMessage("run failed"))),
       chain((_) => assertEquals(String.contains(`"TestPkg"`, lockContent), true)),
-    )(run(DEFAULT_OPTIONS, proxy))
+    )(run(DEFAULT_OPTIONS, connector))
   },
 )
 test(
   "run - lock file preserves dep URL key after delta install",
   (_) => {
     lockContent = ""
-    proxy = {
-      ...fakeProxy,
+    connector = {
+      ...fakeConnector,
       readFile: (path) => path == "./madlib.lock"
         ? good(DEP_LOCK_JSON)
         : path == "madlib.json"
@@ -282,7 +282,7 @@ test(
     return pipe(
       mapRej(always(ErrorWithMessage("run failed"))),
       chain((_) => assertEquals(String.contains(DEP_URL, lockContent), true)),
-    )(run(DEFAULT_OPTIONS, proxy))
+    )(run(DEFAULT_OPTIONS, connector))
   },
 )
 // ---- run - negative-path tests -----------------------------------------------
@@ -290,8 +290,8 @@ test(
 test(
   "run - lock write failure propagates as a failure",
   (_) => {
-    proxy = {
-      ...fakeProxy,
+    connector = {
+      ...fakeConnector,
       readFile: (path) => path == "madlib.json"
         ? good(EMPTY_MADLIB_DOT_JSON)
         : bad(IO.UnknownError),
@@ -302,14 +302,14 @@ test(
         (_) => good({}),
         (_) => bad(ErrorWithMessage("expected run to fail when lock write fails")),
       ),
-    )(run(DEFAULT_OPTIONS, proxy))
+    )(run(DEFAULT_OPTIONS, connector))
   },
 )
 test(
   "run - npm install failure propagates as a failure",
   (_) => {
-    proxy = {
-      ...fakeProxy,
+    connector = {
+      ...fakeConnector,
       readFile: (path) => path == "madlib.json"
         ? good(LOCAL_MADLIB_DOT_JSON)
         : path == DEP_CACHE_MANIFEST ? good(DEP_MADLIB_DOT_JSON) : bad(IO.UnknownError),
@@ -329,14 +329,14 @@ test(
         (_) => good({}),
         (_) => bad(ErrorWithMessage("expected run to fail when npm install fails")),
       ),
-    )(run(DEFAULT_OPTIONS, proxy))
+    )(run(DEFAULT_OPTIONS, connector))
   },
 )
 test(
   "run - download failure propagates as a failure",
   (_) => {
-    proxy = {
-      ...fakeProxy,
+    connector = {
+      ...fakeConnector,
       readFile: (path) => path == "madlib.json"
         ? good(LOCAL_MADLIB_DOT_JSON)
         : bad(IO.UnknownError),
@@ -347,14 +347,14 @@ test(
         (_) => good({}),
         (_) => bad(ErrorWithMessage("expected run to fail when download fails")),
       ),
-    )(run(DEFAULT_OPTIONS, proxy))
+    )(run(DEFAULT_OPTIONS, connector))
   },
 )
 test(
   "run - copy failure propagates as a failure",
   (_) => {
-    proxy = {
-      ...fakeProxy,
+    connector = {
+      ...fakeConnector,
       readFile: (path) => path == "madlib.json"
         ? good(LOCAL_MADLIB_DOT_JSON)
         : path == DEP_CACHE_MANIFEST ? good(DEP_MADLIB_DOT_JSON) : bad(IO.UnknownError),
@@ -370,15 +370,15 @@ test(
         (_) => good({}),
         (_) => bad(ErrorWithMessage("expected run to fail when copy fails")),
       ),
-    )(run(DEFAULT_OPTIONS, proxy))
+    )(run(DEFAULT_OPTIONS, connector))
   },
 )
 test(
   "run - delta install still restores missing transitive deps",
   (_) => {
     childCopied = false
-    proxy = {
-      ...fakeProxy,
+    connector = {
+      ...fakeConnector,
       readFile: (path) => path == "./madlib.lock"
         ? good(CHILD_LOCK_JSON)
         : path == "madlib.json"
@@ -413,7 +413,7 @@ test(
     return pipe(
       mapRej(always(ErrorWithMessage("run failed"))),
       chain((_) => assertEquals(childCopied, true)),
-    )(run(DEFAULT_OPTIONS, proxy))
+    )(run(DEFAULT_OPTIONS, connector))
   },
 )
 v1Url = "http://repo.com/study-v1.zip"
@@ -431,8 +431,8 @@ test(
   (_) => {
     copied = false
     wroteLock = false
-    proxy = {
-      ...fakeProxy,
+    connector = {
+      ...fakeConnector,
       isTTY: (_) => true,
       readFile: (path) => path == "madlib.json"
         ? good(root)
@@ -463,6 +463,6 @@ test(
         (_) => assertEquals(copied == false && wroteLock == false, true),
         (_) => bad(ErrorWithMessage("expected unresolved install to fail")),
       ),
-    )(run(DEFAULT_OPTIONS, proxy))
+    )(run(DEFAULT_OPTIONS, connector))
   },
 )

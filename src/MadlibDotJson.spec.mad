@@ -9,9 +9,9 @@ import { bad, bichain, good } from "Wish"
 
 import Study from "Study"
 
-import { fakeProxy } from "@model/Connector"
+import { fakeConnector } from "@model/Connector"
 import Dependency from "@model/Dependency"
-import { loadWithProxy, parse } from "@model/MadlibDotJson"
+import { loadWithConnector, parse } from "@model/MadlibDotJson"
 import MadAt from "@model/MadlibDotJson"
 import { sanitizeUrl } from "@model/URL"
 import { AnyVersion } from "@model/Version"
@@ -104,7 +104,7 @@ test(
 test(
   "load     - success",
   (_) => {
-    config = { ...fakeProxy, readFile: always(good(MADLIB_DOT_JSON_MINIMAL)) }
+    config = { ...fakeConnector, readFile: always(good(MADLIB_DOT_JSON_MINIMAL)) }
 
     expected = {
       name: "SamplePackage",
@@ -118,7 +118,7 @@ test(
     }
 
     return pipe(
-      loadWithProxy(config),
+      loadWithConnector(config),
       bichain(
         always(bad(ErrorWithMessage("Parsing should be success!"))),
         assertEquals($, expected),
@@ -161,7 +161,7 @@ full = {
 depA = D.createWithName(Just("a"), "https://x.biz/a.zip")
 depB = D.createWithName(Just("b"), "https://x.biz/b.zip")
 withDeps = (deps) => ({ ...base, dependencies: Just(deps) })
-fileProxy = (text) => ({ ...fakeProxy, readFile: (_) => Wish.good(text) })
+fileConnector = (text) => ({ ...fakeConnector, readFile: (_) => Wish.good(text) })
 badPathBash = Wish.mapRej(Test.Error)
 goodPathTrash = map((_) => {})
 Study.report((x) => x, "create", [#[M.create("x", V.Version(1, 2, 3), "src/Main.mad"), base]])
@@ -190,10 +190,10 @@ Study.asyncReport(
 )
 Study.asyncFail(
   pipe(
-    M.loadWithProxy(fakeProxy),
+    M.loadWithConnector(fakeConnector),
     goodPathTrash,
   ),
-  "loadWithProxy not found",
+  "loadWithConnector not found",
   [
     #[
       "madlib.json",
@@ -203,10 +203,10 @@ Study.asyncFail(
 )
 Study.asyncReport(
   pipe(
-    M.loadWithProxy(fileProxy(M.serialize(full))),
+    M.loadWithConnector(fileConnector(M.serialize(full))),
     Wish.mapRej(Test.Error),
   ),
-  "loadWithProxy",
+  "loadWithConnector",
   [#["madlib.json", full]],
 )
 Study.report(

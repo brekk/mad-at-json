@@ -101,7 +101,7 @@ loadMaybe = pipe(
 )
 render :: Connector -> String -> Wish {} {}
 export render = (connector, targetName) => do {
-  maybeMdj <- loadMaybe(MadlibDotJson.loadWithProxy(connector, "madlib.json"))
+  maybeMdj <- loadMaybe(MadlibDotJson.loadWithConnector(connector, "madlib.json"))
   maybeLock <- loadMaybe(MadlibLock.load(connector, Constants.LOCK_FILE_PATH))
   return Output.say(connector, whyReport(targetName, maybeMdj, maybeLock))
 }
