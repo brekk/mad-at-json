@@ -1,13 +1,22 @@
-import Dictionary from "Dictionary"
+import Dict from "Dictionary"
 import List from "List"
+import { Just, Nothing } from "Maybe"
+import String from "String"
 import { assertEquals, test } from "Test"
 
+import Study from "Study"
+
+import Dependency from "@model/Dependency"
+import MadlibDotJson from "@model/MadlibDotJson"
+import MadlibLock from "@model/MadlibLock"
+import Version from "@model/Version"
+import W from "@model/Why"
 import { findPaths } from "@model/Why"
 
 
 
 // Fixture: bar and baz are direct deps; both depend on foo (single path each).
-PACKAGES = Dictionary.fromList([
+PACKAGES = Dict.fromList([
   #[
     "https://example.com/foo.zip",
     { name: "foo", version: "1.0.0", buildHash: "aaa", versionHash: "bbb", dependencies: [] },
@@ -73,7 +82,7 @@ test(
 test(
   "findPaths - deep transitive path (3 hops)",
   (_) => {
-    deep = Dictionary.fromList([
+    deep = Dict.fromList([
       #[
         "https://example.com/a.zip",
         {
@@ -109,7 +118,7 @@ test(
 test(
   "findPaths - cycle guard prevents infinite loop",
   (_) => {
-    cyclePackages = Dictionary.fromList([
+    cyclePackages = Dict.fromList([
       #[
         "https://example.com/x.zip",
         {
@@ -142,14 +151,6 @@ test(
     return assertEquals(paths, [])
   },
 )
-import Dict from "Dictionary"
-
-import Study from "Study"
-
-import W from "@model/Why"
-
-
-
 entry = (name, dependencies) => (
   { name, version: "1.0.0", buildHash: "", versionHash: "", dependencies }
 )
@@ -177,3 +178,121 @@ Study.report(
     #[#["c", cyclicPkgs, [], ["A"]], []],
   ],
 )
+wrapped = (prefix, fn, subtitle, cases) => pipe(
+  mappend(`${prefix}: `),
+  Study.report(fn, $, cases),
+)(subtitle)
+ent = (name, version, deps) => (
+  { name, version, buildHash: "", versionHash: "", dependencies: deps }
+)
+pkgs = Dict.fromList([
+  #["ua", ent("a", "1.0.0", ["ub", "ud"])],
+  #["ub", ent("b", "2.0.0", [])],
+  #["uc", ent("c", "3.0.0", ["ud"])],
+  #["ud", ent("d", "4.0.0", [])],
+])
+lock = { ...MadlibLock.empty, packages: pkgs }
+mdj0 = MadlibDotJson.create("root", Version.Version(1, 2, 3), "src/Main.mad")
+mdj = {
+  ...mdj0,
+  dependencies: Just([
+    Dependency.createWithName(Just("a"), "ua"),
+    Dependency.createWithName(Just("c"), "uc"),
+  ]),
+}
+#iftarget js
+stripAnsi = String.replace("\\u001b\\[[0-9;]*m", "")
+stripAll = map(stripAnsi)
+Study.report(
+  Study.caseN2((m, u) => stripAnsi(W.urlToLabel(m, u))),
+  "urlToLabel",
+  [#[#[pkgs, "ua"], "a@1.0.0"], #[#[pkgs, "ud"], "d@4.0.0"], #[#[pkgs, "zz"], "zz"]],
+)
+Study.report(
+  Study.caseN3((m, label, path) => stripAnsi(W.pathToString(m, label, path))),
+  "pathToString",
+  [
+    #[#[pkgs, "root@1.2.3", ["ua", "ub"]], "root@1.2.3 → a@1.0.0 → b@2.0.0"],
+    #[#[pkgs, "root@1.2.3", ["ua"]], "root@1.2.3 → a@1.0.0"],
+    #[#[pkgs, "root@1.2.3", []], "root@1.2.3"],
+    #[#[pkgs, "root@1.2.3", ["ua", "zz"]], "root@1.2.3 → a@1.0.0 → zz"],
+  ],
+)
+Study.report((m) => stripAnsi(W.rootLabel(m)), "rootLabel", [#[mdj0, "root@1.2.3"]])
+Study.report(
+  (t) => stripAll(W.notFoundLines(t)),
+  "notFoundLines",
+  [#["x", ["x is not in the dependency tree"]]],
+)
+Study.report(
+  Study.caseN4((t, label, paths, m) => stripAll(W.pathsLines(t, label, paths, m))),
+  "pathsLines",
+  [
+    #[
+      #["b", "root@1.2.3", [["ua", "ub"]], pkgs],
+      ["b is a dependency of:", "", "  root@1.2.3 → a@1.0.0 → b@2.0.0"],
+    ],
+    #[
+      #["d", "root@1.2.3", [["ua", "ud"], ["uc", "ud"]], pkgs],
+      [
+        "d is a dependency of:",
+        "",
+        "  root@1.2.3 → a@1.0.0 → d@4.0.0",
+        "  root@1.2.3 → c@3.0.0 → d@4.0.0",
+      ],
+    ],
+  ],
+)
+whyLinesWrap = wrapped("whyLines", Study.caseN3((m, l, t) => stripAll(W.whyLines(m, l, t))))
+whyLinesWrap(
+  "transitive dependency",
+  [#[#[mdj, lock, "b"], ["", "b is a dependency of:", "", "  root@1.2.3 → a@1.0.0 → b@2.0.0", ""]]],
+)
+whyLinesWrap(
+  "direct dependency",
+  [#[#[mdj, lock, "a"], ["", "a is a dependency of:", "", "  root@1.2.3 → a@1.0.0", ""]]],
+)
+whyLinesWrap(
+  "several paths, in root order",
+  [
+    #[
+      #[mdj, lock, "d"],
+      [
+        "",
+        "d is a dependency of:",
+        "",
+        "  root@1.2.3 → a@1.0.0 → d@4.0.0",
+        "  root@1.2.3 → c@3.0.0 → d@4.0.0",
+        "",
+      ],
+    ],
+  ],
+)
+whyLinesWrap(
+  "not in the tree",
+  [#[#[mdj, lock, "zzz"], ["", "zzz is not in the dependency tree", ""]]],
+)
+whyLinesWrap(
+  "no root dependencies",
+  [#[#[mdj0, lock, "a"], ["", "a is not in the dependency tree", ""]]],
+)
+whyReportWrap = wrapped("whyReport", Study.caseN3((t, m, l) => stripAll(W.whyReport(t, m, l))))
+whyReportWrap("no madlib.json", [#[#["a", Nothing, Just(lock)], ["madlib.json not found"]]])
+whyReportWrap(
+  "no madlib.json, and no lock either",
+  [#[#["a", Nothing, Nothing], ["madlib.json not found"]]],
+)
+whyReportWrap(
+  "no lock",
+  [#[#["a", Just(mdj), Nothing], ["madlib.lock not found — run madlib install first"]]],
+)
+whyReportWrap(
+  "both present delegates to whyLines",
+  [
+    #[
+      #["a", Just(mdj), Just(lock)],
+      ["", "a is a dependency of:", "", "  root@1.2.3 → a@1.0.0", ""],
+    ],
+  ],
+)
+#endif

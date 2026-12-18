@@ -1,8 +1,6 @@
 import type { MadlibDotJson } from "@model/MadlibDotJson"
 
-import ByteArray from "ByteArray"
 import { always } from "Function"
-import { OK } from "Http"
 import { Just, Nothing } from "Maybe"
 import { ErrorWithMessage, assertEquals, test } from "Test"
 import { bad, bichain, good } from "Wish"
@@ -34,7 +32,7 @@ test(
   (_) => pipe(
     parse,
     bichain(
-      always(bad(ErrorWithMessage("Parsing should be success!"))),
+      always(bad(ErrorWithMessage("Parsing should be a success!"))),
       assertEquals(
         $,
         {
@@ -245,4 +243,17 @@ Study.report(
       ]),
     ],
   ],
+)
+mdj0 = MadAt.create("root", Version(1, 2, 3), "src/Main.mad")
+mdj = {
+  ...mdj0,
+  dependencies: Just([
+    Dependency.createWithName(Just("a"), "ua"),
+    Dependency.createWithName(Just("c"), "uc"),
+  ]),
+}
+Study.report(
+  MadAt.rootUrls,
+  "rootUrls",
+  [#[mdj0, []], #[mdj, ["ua", "uc"]], #[{ ...mdj0, dependencies: Just([]) }, []]],
 )

@@ -2,11 +2,16 @@ import Dictionary from "Dictionary"
 import { always } from "Function"
 import { Just, Nothing } from "Maybe"
 import String from "String"
+import Terminal from "Terminal"
 import { ErrorWithMessage, assertEquals, test } from "Test"
 import { good, mapRej } from "Wish"
 
+import Study from "Study"
+
 import { fakeConnector } from "@model/Connector"
+import { Cancelled, Confirmed, Continue, Ignored } from "@model/Upgrade"
 import { applyUpgrades, buildNewUrl, parseGitHubTagUrl } from "@model/Upgrade"
+import U from "@model/Upgrade"
 
 
 
@@ -205,12 +210,6 @@ test(
     )(applyUpgrades(connector, [UPGRADE_CANDIDATE, candidate2]))
   },
 )
-import Study from "Study"
-
-import U from "@model/Upgrade"
-
-
-
 Study.report(
   U.parseGitHubTagUrl,
   "parseGitHubTagUrl",
@@ -243,3 +242,185 @@ Study.report(
     ],
   ],
 )
+// import U from "@model/Upgrade"
+
+
+
+wrapped = (prefix, fn, subtitle, cases) => pipe(
+  mappend(`${prefix}: `),
+  Study.report(fn, $, cases),
+)(subtitle)
+constant = (name, actual, expected) => Study.report((_) => actual, name, [#[{}, expected]])
+candA = {
+  packageName: "a",
+  currentVersion: "v1.0.0",
+  currentUrl: "https://github.com/o/a/archive/refs/tags/v1.0.0.zip",
+  newUrl: "https://github.com/o/a/archive/refs/tags/v1.1.0.zip",
+  latestTag: "v1.1.0",
+}
+candB = {
+  packageName: "b",
+  currentVersion: "v2.0.0",
+  currentUrl: "https://github.com/o/b/archive/refs/tags/v2.0.0.zip",
+  newUrl: "https://github.com/o/b/archive/refs/tags/v2.1.0.zip",
+  latestTag: "v2.1.0",
+}
+// ---- picker state (no colour) ------------------------------------------------
+
+state3 = { cursor: 1, selected: [true, false, true] }
+stepWrap = wrapped("step", Study.caseN2(U.step))
+stepWrap(
+  "up moves the cursor",
+  [#[#["\x1b[A", state3], Continue({ cursor: 0, selected: [true, false, true] })]],
+)
+stepWrap(
+  "up wraps from the top to the bottom",
+  [
+    #[
+      #["\x1b[A", { cursor: 0, selected: [true, false, true] }],
+      Continue({ cursor: 2, selected: [true, false, true] }),
+    ],
+  ],
+)
+stepWrap(
+  "down moves the cursor",
+  [#[#["\x1b[B", state3], Continue({ cursor: 2, selected: [true, false, true] })]],
+)
+stepWrap(
+  "down wraps from the bottom to the top",
+  [
+    #[
+      #["\x1b[B", { cursor: 2, selected: [true, false, true] }],
+      Continue({ cursor: 0, selected: [true, false, true] }),
+    ],
+  ],
+)
+stepWrap(
+  "space toggles the item under the cursor",
+  [
+    #[#[" ", state3], Continue({ cursor: 1, selected: [true, true, true] })],
+    #[
+      #[" ", { cursor: 0, selected: [true, false, true] }],
+      Continue({ cursor: 0, selected: [false, false, true] }),
+    ],
+  ],
+)
+stepWrap(
+  "enter confirms the current selection",
+  [#[#["\r", state3], Confirmed([true, false, true])]],
+)
+stepWrap("q cancels", [#[#["q", state3], Cancelled]])
+stepWrap("ctrl-c cancels", [#[#["\x03", state3], Cancelled]])
+stepWrap(
+  "other keys are ignored",
+  [#[#["x", state3], Ignored], #[#["\x1b[C", state3], Ignored], #[#["", state3], Ignored]],
+)
+Study.report(
+  U.initialPicker,
+  "initialPicker",
+  [
+    #[3, { cursor: 0, selected: [true, true, true] }],
+    #[1, { cursor: 0, selected: [true] }],
+    #[0, { cursor: 0, selected: [] }],
+  ],
+)
+pickWrap = wrapped("pickSelected", Study.caseN2(U.pickSelected))
+pickWrap("all selected", [#[#[[true, true], [candA, candB]], [candA, candB]]])
+pickWrap("some selected", [#[#[[false, true], [candA, candB]], [candB]]])
+pickWrap("none selected", [#[#[[false, false], [candA, candB]], []]])
+pickWrap("no candidates", [#[#[[], []], []]])
+// ---- frames (no colour: the spec builds the escapes with Terminal) -----------
+
+clr = (line) => Terminal.clearLine() ++ line
+frameWrap = wrapped("menuFrame", Study.caseN2(U.menuFrame))
+frameWrap(
+  "first paint does not rewind",
+  [#[#[0, ["a", "b"]], clr("a") ++ "\n" ++ clr("b") ++ "\n"]],
+)
+frameWrap(
+  "repaint rewinds over the previous frame",
+  [#[#[2, ["a", "b"]], Terminal.moveCursorUp(2) ++ clr("a") ++ "\n" ++ clr("b") ++ "\n"]],
+)
+frameWrap(
+  "rewind uses the previous height, not the new one",
+  [#[#[4, ["a"]], Terminal.moveCursorUp(4) ++ clr("a") ++ "\n"]],
+)
+constant("checkingLines", U.checkingLines, ["", "Checking for updates..."])
+constant("noSelectionLines", U.noSelectionLines, ["No upgrades selected."])
+visible = pipe(
+  String.replace("\x1b", "<ESC>"),
+  String.replace("\r", "<CR>"),
+)
+Study.report(
+  Study.caseN2((renderedLines, lines) => visible(U.menuFrame(renderedLines, lines))),
+  "menuFrame (visible)",
+  [
+    #[#[0, ["a", "b"]], "<ESC>[2K<CR>a\n<ESC>[2K<CR>b\n"],
+    #[#[2, ["a", "b"]], "<ESC>[2A<ESC>[2K<CR>a\n<ESC>[2K<CR>b\n"],
+  ],
+)
+#iftarget js
+// ---- text (colour stripped; JS only) -----------------------------------------
+
+stripAnsi = String.replace("\\u001b\\[[0-9;]*m", "")
+stripAll = map(stripAnsi)
+Study.report(
+  (c) => stripAnsi(U.candidateLabel(c)),
+  "candidateLabel",
+  [#[candA, "a  v1.0.0 → v1.1.0"], #[candB, "b  v2.0.0 → v2.1.0"]],
+)
+lineWrap = wrapped(
+  "candidateLine",
+  Study.caseN4(
+    (cursor, isSelected, idx, cand) => stripAnsi(U.candidateLine(cursor, isSelected, idx, cand)),
+  ),
+)
+lineWrap("selected and under the cursor", [#[#[0, true, 0, candA], "[x] > a  v1.0.0 → v1.1.0"]])
+lineWrap("unselected and under the cursor", [#[#[0, false, 0, candA], "[ ] > a  v1.0.0 → v1.1.0"]])
+lineWrap("selected, cursor elsewhere", [#[#[1, true, 0, candA], "[x]   a  v1.0.0 → v1.1.0"]])
+lineWrap("unselected, cursor elsewhere", [#[#[1, false, 0, candA], "[ ]   a  v1.0.0 → v1.1.0"]])
+menuHeader = "Select upgrades: ↑↓ move  space toggle  enter confirm  q quit"
+menuWrap = wrapped(
+  "menuLines",
+  Study.caseN3((cursor, selected, cands) => stripAll(U.menuLines(cursor, selected, cands))),
+)
+menuWrap(
+  "header, blank line, then one line per candidate",
+  [
+    #[
+      #[0, [true, false], [candA, candB]],
+      [menuHeader, "", "[x] > a  v1.0.0 → v1.1.0", "[ ]   b  v2.0.0 → v2.1.0"],
+    ],
+  ],
+)
+menuWrap(
+  "cursor and selection follow the arguments",
+  [
+    #[
+      #[1, [false, true], [candA, candB]],
+      [menuHeader, "", "[ ]   a  v1.0.0 → v1.1.0", "[x] > b  v2.0.0 → v2.1.0"],
+    ],
+  ],
+)
+menuWrap("no candidates", [#[#[0, [], []], [menuHeader, ""]]])
+Study.report(
+  (cs) => stripAll(U.selectAllLines(cs)),
+  "selectAllLines",
+  [#[[candA, candB], ["", "  a  v1.0.0 → v1.1.0", "  b  v2.0.0 → v2.1.0", ""]], #[[], ["", ""]]],
+)
+constant(
+  "noLockLines",
+  stripAll(U.noLockLines),
+  ["madlib.lock not found — run madlib install first"],
+)
+constant("upToDateLines", stripAll(U.upToDateLines), ["All packages are up to date.", ""])
+constant("applyingLines", stripAll(U.applyingLines), ["Applying upgrades..."])
+Study.report(
+  (n) => stripAll(U.appliedLines(n)),
+  "appliedLines",
+  [
+    #[3, ["Applied 3 upgrade(s). Run madlib install to fetch the new packages.", ""]],
+    #[0, ["Applied 0 upgrade(s). Run madlib install to fetch the new packages.", ""]],
+  ],
+)
+#endif

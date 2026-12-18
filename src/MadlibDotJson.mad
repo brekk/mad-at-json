@@ -190,3 +190,8 @@ export ensureConstructedDependency = (desc, name, url, madjson) => ensureDepende
   Dependency.createWithNameAndDescription(Just(desc), Just(name), url),
   madjson,
 )
+rootUrls :: MadlibDotJson -> List String
+export rootUrls = (mdj) => pipe(
+  fromMaybe([]),
+  map(.url),
+)(mdj.dependencies)

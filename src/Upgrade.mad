@@ -71,14 +71,9 @@ export makeCandidate = (url, entry, info, tag) => (
     latestTag: tag,
   }
 )
-rootUrls :: MadlibDotJson.MadlibDotJson -> List String
-export rootUrls = (mdj) => pipe(
-  fromMaybe([]),
-  map(.url),
-)(mdj.dependencies)
 onlyRoots :: MadlibDotJson.MadlibDotJson -> List UpgradeCandidate -> List UpgradeCandidate
 export onlyRoots = (mdj, candidates) => {
-  urls = rootUrls(mdj)
+  urls = MadlibDotJson.rootUrls(mdj)
   return List.filter(
     pipe(
       .currentUrl,
@@ -134,10 +129,7 @@ export menuLines = (cursor, selected, candidates) => [
       List.zip(candidates, selected),
     )
 cleared :: String -> String
-cleared = (line) => {
-  Terminal.clearLine({})
-  return line
-}
+cleared = (line) => (Terminal.clearLine() ++ line)
 menuFrame :: Integer -> List String -> String
 export menuFrame = (renderedLines, lines) => {
   rewind = renderedLines > 0 ? Terminal.moveCursorUp(renderedLines) : ""
@@ -147,20 +139,13 @@ selectAllLines :: List UpgradeCandidate -> List String
 export selectAllLines = (candidates) => [""]
     ++ map((cand) => `  ${candidateLabel(cand)}`, candidates)
     ++ [""]
-checkingLines :: List String
 export checkingLines = ["", "Checking for updates..."]
-noLockLines :: List String
 export noLockLines = [Color.yellow("madlib.lock not found — run madlib install first")]
-upToDateLines :: List String
 export upToDateLines = [Color.green("All packages are up to date."), ""]
-noSelectionLines :: List String
 export noSelectionLines = ["No upgrades selected."]
-applyingLines :: List String
 export applyingLines = [Color.bold("Applying upgrades...")]
-appliedLines :: Integer -> List String
 export appliedLines = (count) => [
   Color.green(`Applied ${show(count)} upgrade(s). Run madlib install to fetch the new packages.`),
-  // ---- Pure: picker state -----------------------------------------------------
   "",
 ]
 initialPicker :: Integer -> PickerState
@@ -327,7 +312,8 @@ selectAll = (connector, candidates) => map(
 )
 // ---- Apply selected upgrades ------------------------------------------------
 
-updateJson :: Connector -> List UpgradeCandidate -> Wish {} {}
+alias AsyncEffect = Wish {} {}
+updateJson :: Connector -> List UpgradeCandidate -> AsyncEffect
 export updateJson = (connector, selected) => pipe(
   MadlibDotJson.loadWithConnector(connector),
   mapRej(always({})),
@@ -341,7 +327,7 @@ export updateJson = (connector, selected) => pipe(
   ),
 )("madlib.json")
 // lock errors are deliberately discarded, as before
-updateLock :: Connector -> List UpgradeCandidate -> Wish {} {}
+updateLock :: Connector -> List UpgradeCandidate -> AsyncEffect
 export updateLock = (connector, selected) => pipe(
   MadlibLock.load(connector),
   discardError(always(MadlibLock.empty)),
@@ -353,44 +339,48 @@ export updateLock = (connector, selected) => pipe(
     ),
   ),
 )(Constants.LOCK_FILE_PATH)
-applyUpgrades :: Connector -> List UpgradeCandidate -> Wish {} {}
+applyUpgrades :: Connector -> List UpgradeCandidate -> AsyncEffect
 export applyUpgrades = (connector, selected) => do {
   _ <- updateJson(connector, selected)
   return updateLock(connector, selected)
 }
 // ---- Orchestration ----------------------------------------------------------
 
-runApplyUpgrades :: Connector -> List UpgradeCandidate -> Wish {} {}
+runApplyUpgrades :: Connector -> List UpgradeCandidate -> AsyncEffect
 runApplyUpgrades = (connector, selected) => do {
   _ <- Output.say(connector, applyingLines)
   _ <- applyUpgrades(connector, selected)
   return Output.say(connector, appliedLines(List.length(selected)))
 }
-applySelected :: Connector -> List UpgradeCandidate -> Wish {} {}
+applySelected :: Connector -> List UpgradeCandidate -> AsyncEffect
 applySelected = (connector, selected) => List.isEmpty(selected)
   ? Output.say(connector, noSelectionLines)
   : runApplyUpgrades(connector, selected)
-runPicker :: Connector -> List UpgradeCandidate -> Wish {} {}
-runPicker = (connector, candidates) => pipe(
-  chain(applySelected(connector)),
-  discardError(always({})),
-)(connector.isTTY({}) ? interactivePicker(connector, candidates) : selectAll(connector, candidates))
-processCandidates :: Connector -> List UpgradeCandidate -> Wish {} {}
+runPicker :: Connector -> List UpgradeCandidate -> AsyncEffect
+runPicker = (connector, candidates) => {
+  interactive = connector.isTTY({})
+    ? interactivePicker(connector, candidates)
+    : selectAll(connector, candidates)
+  return pipe(
+    chain(applySelected(connector)),
+    discardError(always({})),
+  )(interactive)
+}
+processCandidates :: Connector -> List UpgradeCandidate -> AsyncEffect
 processCandidates = (connector, candidates) => List.isEmpty(candidates)
   ? Output.say(connector, upToDateLines)
   : runPicker(connector, candidates)
-renderLock :: Connector -> MadlibLock.MadlibLock -> Wish {} {}
+renderLock :: Connector -> MadlibLock.MadlibLock -> AsyncEffect
 renderLock = (connector, lock) => do {
   candidates <- buildCandidates(connector, lock)
   filtered <- filterRootCandidates(connector, candidates)
   return processCandidates(connector, filtered)
 }
-render :: Connector -> Wish {} {}
+render :: Connector -> AsyncEffect
 export render = (connector) => do {
   _ <- Output.say(connector, checkingLines)
-  return bichain(
-    always(Output.say(connector, noLockLines)),
-    renderLock(connector),
-    MadlibLock.load(connector, Constants.LOCK_FILE_PATH),
-  )
+  out = MadlibLock.load(connector, Constants.LOCK_FILE_PATH)
+  return pipe(
+    bichain(always(Output.say(connector, noLockLines)), renderLock(connector)),
+  )(out)
 }
