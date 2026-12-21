@@ -2,3 +2,4 @@ export MADLIB_NOT_FOUND = "The madlib.json file was not found, verify that you h
 export MADLIB_MODULES_PATH = "./madlib_modules/"
 export TEMPORARY_MODULES_PATH = ".module_cache/"
 export LOCK_FILE_PATH = "./madlib.lock"
+export EOL = "\n"

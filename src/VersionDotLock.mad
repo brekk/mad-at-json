@@ -9,9 +9,11 @@ import J from "Json/Parse"
 import P from "Json/Print"
 import List from "List"
 import { Just, Nothing } from "Maybe"
+import String from "String"
 import { bad, bichain, mapRej } from "Wish"
 
 import { baseConnector } from "@model/Connector"
+import { EOL } from "@model/Constants"
 import Q from "@model/JsonPrint"
 import _List from "@model/List"
 import Log from "@model/Log"
@@ -110,5 +112,7 @@ sortifyFields = (orig, ref, x) => {
 export writeWithWidth = (width, jj) => pipe(
   toJson,
   Q.printWithFold(sortifyFields, width),
+  String.trim,
+  mappend($, EOL),
 )(jj)
 export write = writeWithWidth(80)

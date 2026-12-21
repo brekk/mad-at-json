@@ -11,7 +11,10 @@ import IO from "IO"
 import J from "Json/Parse"
 import Print from "Json/Print"
 import { Just, Nothing, fromMaybe } from "Maybe"
+import String from "String"
 import { bad, mapRej } from "Wish"
+
+import { EOL } from "@model/Constants"
 
 
 
@@ -133,7 +136,14 @@ export load = (connector, path) => pipe(
   ),
 )(path)
 write :: Connector -> String -> MadlibLock -> Wish IO.Error {}
-export write = (connector, path, lock) => connector.writeFile(path, serialize(lock))
+export write = (connector, path, lock) => connector.writeFile(
+  path,
+  pipe(
+    serialize,
+    String.trim,
+    mappend($, EOL),
+  )(lock),
+)
 // After conflict resolution some URLs are pruned from the packages dict.
 // Rewrite every remaining entry's `dependencies` so that pruned URLs are
 // replaced by the URL of the surviving entry with the same package name.

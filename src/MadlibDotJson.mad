@@ -15,10 +15,12 @@ import P from "Json/Print"
 import List from "List"
 import Maybe from "Maybe"
 import { Just, Nothing, fromMaybe } from "Maybe"
+import String from "String"
 import Wish from "Wish"
 import { bad, mapRej } from "Wish"
 
 import { baseConnector } from "@model/Connector"
+import { EOL } from "@model/Constants"
 import Dependency from "@model/Dependency"
 import Q from "@model/JsonPrint"
 import _List from "@model/List"
@@ -76,6 +78,8 @@ serializeWithSortAndWidth :: Q.KeyedFold a -> Integer -> MadlibDotJson -> String
 export serializeWithSortAndWidth = (sort, width, mdj) => pipe(
   madlibToJson,
   Q.printWithFold(sort, width),
+  String.trim,
+  mappend($, EOL),
 )(mdj)
 FIELDS_IN_ORDER = List.concat(
   ["name", "version", "main", "bin", "importAliases", "dependencies", "hooks", "madlibVersion"],
