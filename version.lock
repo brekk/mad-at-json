@@ -1,5 +1,5 @@
 {
-  "buildHash": "1e5090d34dc86628465ef2299e7d7663",
+  "buildHash": "0250d63637d59aa96295590f99d7e248",
   "jsApi": {
     "apiAliases": {
        "MadlibDotJson": "{ bin :: Maybe String, dependencies :: Maybe (List Dependency), hooks :: Maybe (Dictionary String String), importAliases :: Maybe (Dictionary String String), madlibVersion :: Maybe String, main :: String, name :: String, version :: Version }",
@@ -228,5 +228,5 @@
        ]
     }
   },
-  "versionHash": "69d27b55fdc0877729c986cdd7d7b944"
+  "versionHash": "2ebc9247ec2a556ab95a6000ba8dd8f6"
 }

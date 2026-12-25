@@ -1,6 +1,6 @@
 {
   "name": "mad-at-json",
-  "version": "0.8.1",
+  "version": "0.8.2",
   "main": "src/MadlibDotJson.mad",
   "bin": "tools/Installer.mad",
   "importAliases": {
@@ -17,12 +17,12 @@
     {
       "description": "PartyBus",
       "url": "https://github.com/brekk/party-bus/archive/refs/tags/v1.0.7.zip",
-      "minVersion": "1.0.7"
+      "minVersion": "1.0.8"
     },
     {
       "description": "might",
-      "url": "https://github.com/brekk/might/archive/refs/tags/v1.1.1.zip",
-      "minVersion": "1.1.1"
+      "url": "https://github.com/brekk/might/archive/refs/tags/v1.1.2.zip",
+      "minVersion": "1.1.2"
     }
   ]
 }
